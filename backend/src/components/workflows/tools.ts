@@ -82,13 +82,25 @@ const writeFiles = tool(
   async ({ files }, runtime: SandboxToolRuntime) => {
     try {
       const cwd = cwdOf(runtime);
-      await sandboxOf(runtime).files.writeFiles(
-        files.map((f) => ({
-          path: f.path.startsWith('/') ? f.path : `${cwd}/${f.path}`,
-          data: f.content,
-        })),
+      const sandbox = sandboxOf(runtime);
+      const paths = files.map((f) =>
+        f.path.startsWith('/') ? f.path : `${cwd}/${f.path}`,
       );
-      return { written: files.map((f) => f.path) };
+      // Per path: depending on the server, a missing file either throws or comes back absent, and one missing path mustn't hide the others.
+      const existed = await Promise.all(
+        paths.map((path) =>
+          sandbox.files.getFileInfo([path]).then(
+            (info) => Object.keys(info).length > 0,
+            () => false,
+          ),
+        ),
+      );
+      await sandbox.files.writeFiles(
+        files.map((f, i) => ({ path: paths[i], data: f.content })),
+      );
+      return {
+        written: paths.map((path, i) => ({ path, created: !existed[i] })),
+      };
     } catch (err) {
       return { error: err instanceof Error ? err.message : String(err) };
     }
@@ -96,7 +108,7 @@ const writeFiles = tool(
   {
     name: 'write_files',
     description:
-      'Write one or more files inside the sandbox, creating or overwriting them. Paths are relative to the repo checkout unless absolute.',
+      "Write one or more files inside the sandbox, creating or overwriting them. Paths are relative to the repo checkout unless absolute. Returns each file's absolute path and whether it was newly created — check both against what you meant to edit.",
     schema: z.object({
       files: z
         .array(
