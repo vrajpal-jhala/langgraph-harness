@@ -2,6 +2,16 @@
 
 Short clips of each workflow running end-to-end.
 
+## On GitHub
+
+The same loop on GitHub: an assigned issue becomes a pull request, a comment on it gets addressed, and a pull request is reviewed, then re-reviewed and approved after the fix.
+
+<Screencast
+  poster="https://cdn.jsdelivr.net/gh/vrajpal-jhala/langgraph-harness-media@main/launch-video-github.webp"
+  src="https://cdn.jsdelivr.net/gh/vrajpal-jhala/langgraph-harness-media@main/launch-video-github.mp4"
+  alt="GitHub workflows demo"
+/>
+
 ## MR Review
 
 Fires on webhook events — reads the diff, drafts comments, and publishes them, no polling or manual trigger.
