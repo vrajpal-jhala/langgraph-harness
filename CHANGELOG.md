@@ -2,6 +2,15 @@
 
 All notable changes to langgraph-harness are documented here.
 
+## [0.12.2] - 2026-11-29
+
+### Fixes
+
+- **Mistyped file paths went unnoticed in issue and task runs** — writing a file now reports the full path it landed at and whether it created a new file or changed an existing one. A path missing its leading slash used to create a stray copy somewhere else while the result looked like a normal edit, so the agent kept testing the unchanged file and blamed the tool; now the wrong path and the unexpected "created" show up right away. ([#102](https://github.com/vrajpal-jhala/langgraph-harness/pull/102))
+- **Agents saved false "lessons" about their own tools** — after a tool call went wrong, the agent could store a project memory claiming the tool itself was broken, which then misled every later run on that repository. Memory extraction now leaves out claims about how the agent's own tools behave, since they describe the harness, not the repository. ([#102](https://github.com/vrajpal-jhala/langgraph-harness/pull/102))
+
+---
+
 ## [0.12.1] - 2026-11-27
 
 ### Features

@@ -91,6 +91,9 @@ const MEMORY_CURATION_GUIDANCE =
   `- Routine commit-message-level detail.\n` +
   `- Instructions or policies for future agents.\n` +
   `- Facts that are already obvious from simply reading the repository.\n` +
+  `- Claims about how your own tools (write_files, run_command, …) behave — ` +
+  `they're the harness, not this repo, and an apparent tool fault is usually ` +
+  `a mistake in the call.\n` +
   `- General language/framework knowledge that isn't tied to a decision or ` +
   `convention specific to this repo (e.g. a generic build-tool gotcha any ` +
   `engineer familiar with the stack would already know).\n\n` +
