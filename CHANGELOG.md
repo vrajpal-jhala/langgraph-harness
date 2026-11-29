@@ -6,12 +6,12 @@ All notable changes to langgraph-harness are documented here.
 
 ### Features
 
-- **Admins can schedule and run Task Resolve work from chat** — with server tools on, an admin can describe a task in chat (repo, prompt, and when it should run) and chat creates the schedule, once or on a daily, weekly or monthly cadence, in your own timezone, without opening the Schedules page. Chat can also list schedules, change, pause, resume or cancel one, run one straight away, or submit a one-off task and hand back its thread to follow. Every one of these actions asks for your approval before it runs, and non-admins only ever get the read-only schedule list, the same as on the Schedules page.
-- **Chat can look into Task Resolve and issue runs, not just reviews** — with server tools on, chat can list, open and search through Task Resolve and issue resolve threads and their runs the same way it already could for merge request reviews, so you can ask how a task went or why an issue run failed. Runs started by a schedule are found through that schedule.
+- **Admins can schedule and run Task Resolve work from chat** — with server tools on, an admin can describe a task in chat (repo, prompt, and when it should run) and chat creates the schedule, once or on a daily, weekly or monthly cadence, in your own timezone, without opening the Schedules page. Chat can also list schedules, change, pause, resume or cancel one, run one straight away, or submit a one-off task and hand back its thread to follow. Every one of these actions asks for your approval before it runs, and non-admins only ever get the read-only schedule list, the same as on the Schedules page. ([#105](https://github.com/vrajpal-jhala/langgraph-harness/pull/105))
+- **Chat can look into Task Resolve and issue runs, not just reviews** — with server tools on, chat can list, open and search through Task Resolve and issue resolve threads and their runs the same way it already could for merge request reviews, so you can ask how a task went or why an issue run failed. Runs started by a schedule are found through that schedule. ([#105](https://github.com/vrajpal-jhala/langgraph-harness/pull/105))
 
 ### Fixes
 
-- **Chat didn't know today's date** — asking for something "tomorrow" or "next Monday" could make chat stop without replying, because it couldn't work out the date. It now knows the current date and time in your own timezone, which it also uses for schedules unless you name another.
+- **Chat didn't know today's date** — asking for something "tomorrow" or "next Monday" could make chat stop without replying, because it couldn't work out the date. It now knows the current date and time in your own timezone, which it also uses for schedules unless you name another. ([#105](https://github.com/vrajpal-jhala/langgraph-harness/pull/105))
 
 ---
 
