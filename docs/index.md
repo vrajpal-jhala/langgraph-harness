@@ -31,8 +31,8 @@ import { withBase } from 'vitepress'
 
   <div class="landing-video">
     <Screencast
-      poster="https://cdn.jsdelivr.net/gh/vrajpal-jhala/langgraph-harness-media@main/launch-video.webp"
-      src="https://cdn.jsdelivr.net/gh/vrajpal-jhala/langgraph-harness-media@main/launch-video.mp4"
+      poster="https://cdn.jsdelivr.net/gh/vrajpal-jhala/langgraph-harness-media@main/launch-video-mixed.webp"
+      src="https://cdn.jsdelivr.net/gh/vrajpal-jhala/langgraph-harness-media@main/launch-video-mixed.mp4"
       aspect="16 / 9"
       autoplay
       label="50s"
