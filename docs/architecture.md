@@ -13,7 +13,7 @@ They share the Postgres checkpointer, the project/personal-memory store, and the
 
 - **MR Review** — GitLab or GitHub MCP tools (bot token) against a bare worktree, no sandbox.
 - **Work Item Resolve and Task Resolve** — sandbox shell + file access, a read+reply MCP allowlist for the run's provider (GitLab or GitHub, bot token), and a web-fetch tool (headless browser + Readability, SSRF-guarded).
-- **Chat** — the user's own GitLab and GitHub tokens against those providers' MCP tools, plus personal memory and its own web-fetch tools.
+- **Chat** — the user's own GitLab and GitHub tokens against those providers' MCP tools, plus personal memory, langgraph-harness workflow-run and schedule tools, and its own web-fetch tools.
 
 So none of them is a variant of another's loop — though Work Item Resolve and Task Resolve go further and share the exact same compiled agent (`agent.ts`: same middleware stack, same tool set), differing only in what triggers a run and what supplies the task.
 
@@ -69,7 +69,7 @@ flowchart TB
   %% ---------- TASK-RESOLVE HARNESS ----------
   subgraph HARNESS4["Task-Resolve Harness — separate LangGraph workflow, shares agent.ts with Work-Item-Resolve"]
     direction TB
-    UP4["Admin API submission or schedule<br/>free-text prompt + GitLab or GitHub repo, no issue · one-time/recurring schedules fire the same way · MR/PR comments (GitLab or GitHub) trigger a reply via the same webhook as HARNESS2"]
+    UP4["Admin API or Chat submission, or schedule<br/>free-text prompt + GitLab or GitHub repo, no issue · one-time/recurring schedules fire the same way · MR/PR comments (GitLab or GitHub) trigger a reply via the same webhook as HARNESS2"]
     Q4["Own BullMQ queue<br/>same atomic-dedup pattern as Work-Item-Resolve"]
     SANDBOX4["OpenSandbox container<br/>ephemeral · no git host creds"]
     subgraph LOOP4["Agent loop — same compiled agent as HARNESS2"]
@@ -88,7 +88,7 @@ flowchart TB
     subgraph LOOP3["Agent loop"]
       direction TB
       LLM3["LLM agent<br/>OpenRouter only"]
-      TOOLS3["Personal memory · chat search ·<br/>review search + analytics (server toggle) ·<br/>full GitLab MCP + GitHub MCP<br/>(user's own tokens, loaded on demand) · web fetch"]
+      TOOLS3["Personal memory · chat search ·<br/>workflow-run search + analytics + schedules (server toggle) ·<br/>full GitLab MCP + GitHub MCP<br/>(user's own tokens, loaded on demand) · web fetch"]
     end
     APPROVAL3["Human-approval gate<br/>pauses write-capable tool calls for user decision"]
     REPLY3["Reply<br/>streamed to UI · optional GitLab/GitHub writes as the user"]
@@ -214,8 +214,8 @@ flowchart TB
 
 ### 🟩 Built — Task-Resolve harness
 
-- No issue and no assignment webhook — an admin submits a free-text prompt plus a repo URL via `POST /api/task-resolve/` (`isAdmin`-gated); the URL's host picks the provider (GitLab or GitHub), the repo is resolved against that provider's API, and the run opens the draft MR or PR directly
-- Or the same prompt/repo pair is saved as a schedule (`schedules` component, `isAdmin`-gated) that fires later via BullMQ — one-time via a delayed job, recurring via a BullMQ job scheduler keyed to a cron pattern derived from the chosen cadence — each fire materializes a fresh Task-Resolve thread/run identical to a direct API submission; schedule-spawned threads are tagged and excluded from the general thread list, visible only under the schedule's own run history; a schedule stores its provider, its repo is fixed once created, a one-time schedule completes once its fire is attempted — the outcome lives on its runs; a schedule whose provider is switched off says so in the UI, worked out from config rather than stored
+- No issue and no assignment webhook — an admin submits a free-text prompt plus a repo URL via `POST /api/task-resolve/` (`isAdmin`-gated) or Chat's `submit_task` tool (same `submitTask` path); the URL's host picks the provider (GitLab or GitHub), the repo is resolved against that provider's API, and the run opens the draft MR or PR directly
+- Or the same prompt/repo pair is saved as a schedule (`schedules` component, `isAdmin`-gated; also manageable from Chat) that fires later via BullMQ — one-time via a delayed job, recurring via a BullMQ job scheduler keyed to a cron pattern derived from the chosen cadence — each fire materializes a fresh Task-Resolve thread/run identical to a direct API submission; schedule-spawned threads are tagged and excluded from the general thread list, visible only under the schedule's own run history; a schedule stores its provider, its repo is fixed once created, a one-time schedule completes once its fire is attempted — the outcome lives on its runs; a schedule whose provider is switched off says so in the UI, worked out from config rather than stored
 - Follow-up MR/PR comments (GitLab or GitHub) go through Work Item Resolve's same follow-up path (GitLab note events; GitHub `issue_comment`, `pull_request_review_comment` and `pull_request_review` events): a thread is matched by `{project, codeChangeRequestNumber}`, not by workflow kind, so no separate trigger exists — the comment's text becomes the next run's prompt verbatim (`state.prompt`, last-write-wins, not re-read from an issue like Work Item Resolve does)
 - Every run's first step re-resolves the repo (`resolve_repo`): current default branch, and lost access or an empty repo fails the run there with the reason
 - Own BullMQ queue (`task-resolve`), same atomic-dedup-by-thread pattern as Work Item Resolve
@@ -225,9 +225,9 @@ flowchart TB
 ### 🟩 Built — Chat harness
 
 - No webhook, no queue — `startMode: 'immediate'`, runs synchronously when the user sends a message; `interruptible: true` so a paused run can resume later, not just abort
-- Tool surface built fresh per run, scoped to the signed-in user: personal-memory CRUD and chat content + thread search always on; MR-review search and run analytics (overview, per-repo, daily trend, usage totals — the Analytics page's own queries) gated behind the server toggle; the full GitLab MCP toolset (not an allowlist, unlike MR Review) gated on the user's own GitLab OAuth token, and GitHub MCP's `context`/`repos`/`issues`/`pull_requests` toolsets gated on their GitHub OAuth token; web-page fetch (headless browser + Readability) gated behind a toggle
+- Tool surface built fresh per run, scoped to the signed-in user: personal-memory CRUD and chat content + thread search always on; workflow-run introspection and content search across MR Review, Work Item Resolve and Task Resolve (`query_workflow_*`/`search_workflow_content`, never chat threads), run analytics (overview, per-repo, daily trend, usage totals — the Analytics page's own queries) and schedule listing gated behind the server toggle — plus, only when the run's session is an admin, schedule create/update/pause/resume/cancel/run-now and one-off Task Resolve submission (non-admins never see these tools; role re-read on every start/retry/resume); the model is given the current UTC time and passes schedule times as local wall-clock plus an IANA timezone, converted to UTC server-side; the full GitLab MCP toolset (not an allowlist, unlike MR Review) gated on the user's own GitLab OAuth token, and GitHub MCP's `context`/`repos`/`issues`/`pull_requests` toolsets gated on their GitHub OAuth token; web-page fetch (headless browser + Readability) gated behind a toggle
 - MCP tools are deferred: the model sees only their names plus a `load_tools` tool that loads them by exact name or by BM25 keyword search over names and descriptions, and a call to a tool that isn't loaded yet is refused with an error telling the model to load it first (it never runs on arguments guessed without the schema); the loaded set lives in the chat's checkpointed state, outside the message history, so it survives compaction and resume
-- Human-approval gate: any tool call the MCP server itself doesn't mark `readOnlyHint` pauses the run for the user to approve/decline before it executes — a real pause/resume via forking the LangGraph checkpoint, not a soft prompt instruction
+- Human-approval gate: any tool call the MCP server itself doesn't mark `readOnlyHint`, and any of Chat's own tools flagged `requiresApproval` (every schedule mutation and task submission), pauses the run for the user to approve/decline before it executes — a real pause/resume via forking the LangGraph checkpoint, not a soft prompt instruction
 - Reply streamed to the UI; GitLab writes only ever happen as the signed-in user's own token, never a shared bot credential
 
 ### 🟩 Built — shared across all four harnesses
@@ -238,7 +238,7 @@ flowchart TB
 
 ### 🟨 Partial
 
-- **Episodic memory** — run events are persisted to Postgres and are retrievable via plain text/regex search (`search_review_content`/`search_chat_content`, chat-workflow tools only) — not yet semantic/RAG-based, and not yet consolidated into distilled facts (that's `SUM`'s still-unbuilt job)
+- **Episodic memory** — run events are persisted to Postgres and are retrievable via plain text/regex search (`search_workflow_content`/`search_chat_content`, chat-workflow tools only) — not yet semantic/RAG-based, and not yet consolidated into distilled facts (that's `SUM`'s still-unbuilt job)
 - **Guardrails** — the remaining gap is narrower than it used to be: position validation and a reply-quality critic are both built (see above); a hard numeric comment cap is the one piece not yet built
 - **Evolving memories (Supermemory)** — real and wired (self-hosted service, ingested via `scrape_issues.ts`, queried by chat's `search_project_history`/`get_project_issue`/`list_projects` tools), linking and updating memories rather than a static one-shot extraction — but the code's own comment calls it a PoC: hardcoded to 2 GitLab projects (`supermemoryProjects` in `config.ts`), chat-only, not available to MR Review, Work Item Resolve, or Task Resolve
 

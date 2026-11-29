@@ -1,13 +1,19 @@
 import type { Job } from 'bullmq';
+import type { Static } from 'elysia';
 
-import type { TaskResolveRunInput } from '#types.js';
+import type { Session, TaskResolveRunInput } from '#types.js';
 import { RunKind } from '#types.js';
 
 import { createRunQueue } from '#components/runs/bullmq.js';
 import { runsService } from '#components/runs/service.js';
 import { threadsDal } from '#components/threads/dal.js';
+import { threadsService } from '#components/threads/service.js';
+import type { createTaskSchema } from './validation.js';
 
-import { config } from '#utils/config.js';
+import { providerUsername } from '#utils/auth.js';
+import { config, llms } from '#utils/config.js';
+import { resolveRepoFromUrl } from '#utils/git-host.js';
+import { parseHarnessYml } from '#utils/harness-config.js';
 import { logger } from '#utils/logger.js';
 
 type TaskResolveJob = {
@@ -128,4 +134,45 @@ export async function enqueueTaskResolve(data: TaskResolveJob) {
   } catch (err) {
     return runsService.failUnenqueued(data.runId, data.threadId, err);
   }
+}
+
+export async function submitTask(
+  body: Static<typeof createTaskSchema>,
+  session: Session,
+) {
+  const { host, projectPath, defaultBranch } = await resolveRepoFromUrl(
+    body.repoUrl,
+  );
+
+  const thread = await threadsService.create(
+    body.title,
+    RunKind.TaskResolve,
+    session.id,
+  );
+  await threadsDal.mergeMetadata(thread.id, {
+    source: host.provider,
+    project: projectPath,
+  });
+
+  const input: TaskResolveRunInput = {
+    kind: RunKind.TaskResolve,
+    provider: host.provider,
+    title: body.title,
+    projectPath,
+    prompt: body.prompt,
+    defaultBranch,
+    submittedBy: providerUsername(session, host.provider),
+    model: llms.find((m) => m.isDefault)?.model ?? llms[0].model,
+    config: await parseHarnessYml(host, projectPath),
+  };
+
+  const run = await runsService.create(
+    thread.id,
+    RunKind.TaskResolve,
+    input,
+    session,
+  );
+  await enqueueTaskResolve({ threadId: thread.id, runId: run.id, ...input });
+
+  return { thread, run };
 }

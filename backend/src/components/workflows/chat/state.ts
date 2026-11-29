@@ -31,6 +31,7 @@ export type ChatConfigurable = {
   toolsEnabled?: ChatRunInput['tools'];
   userId?: string;
   currentThreadId?: string;
+  timezone?: string;
 };
 
 // Immutable per-run values tools and middleware read via runtime.context.

@@ -1,6 +1,5 @@
 import { Elysia, sse } from 'elysia';
 
-import type { TaskResolveRunInput } from '#types.js';
 import { MemoryScope, RunKind } from '#types.js';
 
 import { analyticsService } from './analytics/service.js';
@@ -38,17 +37,15 @@ import { sendChatMessageSchema } from './workflows/chat/validation.js';
 import { getStatus as getMrReviewQueueStatus } from './workflows/mr-review/queue.js';
 import { workflowsService } from './workflows/service.js';
 import {
-  enqueueTaskResolve,
   getStatus as getTaskResolveQueueStatus,
+  submitTask,
 } from './workflows/task-resolve/queue.js';
 import { createTaskSchema } from './workflows/task-resolve/validation.js';
 import { getStatus as getWorkItemResolveQueueStatus } from './workflows/work-item-resolve/queue.js';
 
-import { authMacro, isAdmin, providerUsername } from '#utils/auth.js';
+import { authMacro, isAdmin } from '#utils/auth.js';
 import { config, llms } from '#utils/config.js';
 import { errors } from '#utils/errors.js';
-import { resolveRepoFromUrl } from '#utils/git-host.js';
-import { parseHarnessYml } from '#utils/harness-config.js';
 
 // inline routes to auto infer response type
 export const api = new Elysia({ prefix: '/api' })
@@ -214,45 +211,8 @@ export const api = new Elysia({ prefix: '/api' })
           .post(
             '/',
             async ({ body, session, set }) => {
-              const { host, projectPath, defaultBranch } =
-                await resolveRepoFromUrl(body.repoUrl);
-
-              const thread = await threadsService.create(
-                body.title,
-                RunKind.TaskResolve,
-                session.id,
-              );
-              await threadsDal.mergeMetadata(thread.id, {
-                source: host.provider,
-                project: projectPath,
-              });
-
-              const input: TaskResolveRunInput = {
-                kind: RunKind.TaskResolve,
-                provider: host.provider,
-                title: body.title,
-                projectPath,
-                prompt: body.prompt,
-                defaultBranch,
-                submittedBy: providerUsername(session, host.provider),
-                model: llms.find((m) => m.isDefault)?.model ?? llms[0].model,
-                config: await parseHarnessYml(host, projectPath),
-              };
-
-              const run = await runsService.create(
-                thread.id,
-                RunKind.TaskResolve,
-                input,
-                session,
-              );
-              await enqueueTaskResolve({
-                threadId: thread.id,
-                runId: run.id,
-                ...input,
-              });
-
               set.status = 201;
-              return { thread, run };
+              return submitTask(body, session);
             },
             { body: createTaskSchema },
           ),

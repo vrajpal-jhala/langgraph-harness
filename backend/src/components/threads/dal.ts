@@ -8,7 +8,7 @@ import type {
   ThreadMetadata,
   ThreadUpdate,
 } from '#types.js';
-import { RunKind, RunStatus } from '#types.js';
+import { RunKind, RunStatus, WORKFLOW_RUN_KINDS } from '#types.js';
 
 import { db } from '#utils/db.js';
 import { matchExpression } from '#utils/searchPattern.js';
@@ -211,9 +211,7 @@ export const threadsDal = {
         .where(
           'threads.kind',
           'in',
-          kinds?.length
-            ? kinds
-            : [RunKind.MrReview, RunKind.WorkItemResolve, RunKind.TaskResolve],
+          kinds?.length ? kinds : [...WORKFLOW_RUN_KINDS],
         )
         // 'chat' additionally scopes to the caller's own threads (mr-review/work-item-resolve threads have no owner) — scoped to chat rows only, so a mixed `kinds` request doesn't also hide the other kinds' threads.
         .$if(!!kinds?.includes(RunKind.Chat), (qb) =>

@@ -551,6 +551,7 @@ type ChatRunInput = {
 		github: boolean;
 		webSearch: boolean;
 	};
+	timezone?: string;
 };
 declare const GitProvider: {
 	readonly GitLab: "gitlab";
@@ -1582,6 +1583,7 @@ export declare const app: Elysia<"", {
 							reasoning?: boolean | undefined;
 							images?: string[] | undefined;
 							message: string;
+							timezone: string;
 							model: "openai/gpt-5-mini" | "google/gemini-2.5-flash-lite" | "anthropic/claude-haiku-4.5" | "anthropic/claude-sonnet-5" | "qwen3.6:latest" | "qwen3.6:27b" | "qwen3.5:latest" | "gemma4:31b" | "QuantTrio/Qwen3.6-35B-A3B-AWQ" | "cyankiwi/Qwen3.6-27B-AWQ-INT4" | "Qwen/Qwen3.8-27B-FP8" | "gemini-flash-latest" | "gemini-flash-lite-latest" | "openai/gpt-oss-120b";
 							tools: {
 								gitlab: boolean;

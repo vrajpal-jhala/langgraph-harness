@@ -375,6 +375,13 @@ export const RunKind = {
 } as const;
 export type RunKind = (typeof RunKind)[keyof typeof RunKind];
 
+// Every kind except chat — chat threads are per-user and must never surface in cross-user listings or search.
+export const WORKFLOW_RUN_KINDS = [
+  RunKind.MrReview,
+  RunKind.WorkItemResolve,
+  RunKind.TaskResolve,
+] as const;
+
 export type MrReviewRunInput = {
   kind: typeof RunKind.MrReview;
   provider: GitProvider;
@@ -405,6 +412,8 @@ export type ChatRunInput = {
     github: boolean;
     webSearch: boolean;
   };
+  // Browser's IANA timezone; absent on runs created before it was sent.
+  timezone?: string;
 };
 
 export const GitProvider = {
