@@ -16,7 +16,7 @@ Battle-tested in production since mid-2026 — **133 releases**, 1k+ reviews, 67
 
 [Docs](https://vrajpal-jhala.github.io/langgraph-harness/) · [Getting Started](https://vrajpal-jhala.github.io/langgraph-harness/guide/getting-started) · [Features](https://vrajpal-jhala.github.io/langgraph-harness/features) · [Screenshots](https://vrajpal-jhala.github.io/langgraph-harness/screenshots) · [Screencasts](https://vrajpal-jhala.github.io/langgraph-harness/screencasts)
 
-https://github.com/user-attachments/assets/5cb90928-054c-498e-bcfb-81d21a49f7f1
+https://github.com/user-attachments/assets/9043c09e-cdfc-4a93-a18b-53c7b6d17bb2
 
 </div>
 
