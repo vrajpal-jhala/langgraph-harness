@@ -1,7 +1,7 @@
 import { type Kysely, sql } from 'kysely';
 
 import type { Database, NewRun, RunUpdate, SearchMode } from '#types.js';
-import { RunKind, RunStatus } from '#types.js';
+import { RunKind, RunStatus, WORKFLOW_RUN_KINDS } from '#types.js';
 
 import { db } from '#utils/db.js';
 import { matchExpression } from '#utils/searchPattern.js';
@@ -193,11 +193,13 @@ export const runsDal = {
   searchContent: async ({
     pattern,
     mode,
+    kinds,
     projects,
     limit,
   }: {
     pattern: string;
     mode?: SearchMode;
+    kinds?: (typeof WORKFLOW_RUN_KINDS)[number][];
     projects?: string[];
     limit: number;
   }) => {
@@ -212,7 +214,7 @@ export const runsDal = {
         'runs.events as events',
         'runs.created_at as createdAt',
       ])
-      .where('threads.kind', '=', RunKind.MrReview)
+      .where('threads.kind', 'in', kinds?.length ? kinds : WORKFLOW_RUN_KINDS)
       .where('runs.status', '!=', RunStatus.SUPERSEDED)
       .$if(!!projects?.length, (qb) =>
         qb.where(

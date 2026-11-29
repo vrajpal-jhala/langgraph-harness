@@ -454,6 +454,7 @@ const ChatPage = () => {
           github: githubLinked && githubTools,
           webSearch: webSearchTools,
         },
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       });
     setSending(false);
 

@@ -12,21 +12,28 @@ import {
   RunKind,
   RunStatus,
   type SearchMode,
+  type Session,
+  type TaskSchedule,
+  WORKFLOW_RUN_KINDS,
 } from '#types.js';
 
 import { analyticsService } from '#components/analytics/service.js';
 import { memoriesDal } from '#components/memories/dal.js';
 import { runsDal } from '#components/runs/dal.js';
+import { schedulesService } from '#components/schedules/service.js';
 import { threadsDal } from '#components/threads/dal.js';
 import { createGithubMcpAdapter } from '#components/workflows/github-mcp.js';
 import {
   createGitlabMcpAdapter,
   terminateGitlabSession,
 } from '#components/workflows/gitlab-mcp.js';
+import { submitTask } from '#components/workflows/task-resolve/queue.js';
 import { fetchWebPage } from '#components/workflows/web-fetch.js';
 import type { ChatToolContext } from './state.js';
 
+import { isAdmin } from '#utils/auth.js';
 import { config, supermemoryProjects } from '#utils/config.js';
+import { AppError } from '#utils/errors.js';
 import { assertMcpToolNames, throwOnToolError } from '#utils/helpers.js';
 import { logger } from '#utils/logger.js';
 
@@ -405,7 +412,15 @@ const deletePersonalMemory = tool(
   },
 );
 
-const queryReviewThreadsSchema = z.object({
+const workflowKindsSchema = z
+  .array(z.enum(WORKFLOW_RUN_KINDS))
+  .optional()
+  .describe(
+    "Workflows to include: 'mr_review' (MR/PR reviews), 'task_resolve' (Task Resolve runs, scheduled or one-off), 'work_item_resolve' (issue resolution). Omit for all of them.",
+  );
+
+const queryWorkflowThreadsSchema = z.object({
+  kinds: workflowKindsSchema,
   projects: z.array(z.string()).optional(),
   statuses: z
     .array(z.enum(Object.values(RunStatus) as [string, ...string[]]))
@@ -420,9 +435,10 @@ const queryReviewThreadsSchema = z.object({
 });
 
 // Chat threads are excluded: the list DAL only returns them when a session id is supplied, which it isn't here.
-const queryReviewThreads = tool(
-  async ({ projects, statuses, pattern, mode, limit, offset }) => {
+const queryWorkflowThreads = tool(
+  async ({ kinds, projects, statuses, pattern, mode, limit, offset }) => {
     const { data, total } = await threadsDal.list({
+      kinds,
       projects,
       statuses,
       title: pattern
@@ -435,6 +451,7 @@ const queryReviewThreads = tool(
       total,
       threads: data.map((t) => ({
         id: t.id,
+        kind: t.kind,
         title: t.title,
         status: t.latest_run_status,
         run_count: t.run_count,
@@ -444,10 +461,10 @@ const queryReviewThreads = tool(
     };
   },
   {
-    name: 'query_review_threads',
+    name: 'query_workflow_threads',
     description:
-      'Inspect MR-review threads: a filterable, paginated list of threads (id, title, status, run/failure counts), optionally matching a title pattern. Use query_review_thread_runs on a specific thread id to see its run history.',
-    schema: queryReviewThreadsSchema,
+      "Inspect langgraph-harness workflow threads (MR reviews, Task Resolve, work-item resolve): a filterable, paginated list of threads (id, kind, title, status, run/failure counts), optionally matching a title pattern. Threads spawned by a schedule aren't listed here — find those via get_schedule. Use query_workflow_thread_runs on a specific thread id to see its run history.",
+    schema: queryWorkflowThreadsSchema,
   },
 );
 
@@ -498,22 +515,22 @@ const searchChatThreads = tool(
 );
 
 // Returns null for both "not found" and "found but it's a chat thread" — the caller shouldn't be able to tell the two apart.
-async function findMrReviewThread(threadId: string) {
+async function findWorkflowThread(threadId: string) {
   const thread = await threadsDal.findById(threadId);
-  if (!thread || thread.kind !== RunKind.MrReview) return null;
+  if (!thread || thread.kind === RunKind.Chat) return null;
   return thread;
 }
 
-const queryReviewThreadRunsSchema = z.object({
+const queryWorkflowThreadRunsSchema = z.object({
   threadId: z.string(),
   limit: z.number().min(1).max(50).optional().default(20),
   offset: z.number().min(0).optional().default(0),
 });
 
-// Summaries only; use query_review_run for a specific run's full event transcript.
-const queryReviewThreadRuns = tool(
+// Summaries only; use query_workflow_run for a specific run's full event transcript.
+const queryWorkflowThreadRuns = tool(
   async ({ threadId, limit, offset }) => {
-    if (!(await findMrReviewThread(threadId))) {
+    if (!(await findWorkflowThread(threadId))) {
       return { error: 'Thread not found' };
     }
 
@@ -537,23 +554,23 @@ const queryReviewThreadRuns = tool(
     };
   },
   {
-    name: 'query_review_thread_runs',
+    name: 'query_workflow_thread_runs',
     description:
-      "List an MR-review thread's runs (status, model, timings, errors), paginated oldest-first.",
-    schema: queryReviewThreadRunsSchema,
+      "List a workflow thread's runs (status, model, timings, errors), paginated oldest-first.",
+    schema: queryWorkflowThreadRunsSchema,
   },
 );
 
-const queryReviewRunSchema = z.object({
+const queryWorkflowRunSchema = z.object({
   runId: z.string(),
   limit: z.number().min(1).max(50).optional().default(20),
   offset: z.number().min(0).optional().default(0),
 });
 
-const queryReviewRun = tool(
+const queryWorkflowRun = tool(
   async ({ runId, limit, offset }) => {
     const run = await runsDal.findById(runId);
-    if (!run || !(await findMrReviewThread(run.thread_id))) {
+    if (!run || !(await findWorkflowThread(run.thread_id))) {
       return { error: 'Run not found' };
     }
 
@@ -574,18 +591,18 @@ const queryReviewRun = tool(
     };
   },
   {
-    name: 'query_review_run',
+    name: 'query_workflow_run',
     description:
-      "Inspect a specific MR-review run's full event transcript (messages, tool calls, tool outputs), paginated from the tail: offset 0 returns the most recent events (usually the run's conclusion), a larger offset walks back toward the start.",
-    schema: queryReviewRunSchema,
+      "Inspect a specific workflow run's full event transcript (messages, tool calls, tool outputs), paginated from the tail: offset 0 returns the most recent events (usually the run's conclusion), a larger offset walks back toward the start.",
+    schema: queryWorkflowRunSchema,
   },
 );
 
-const searchReviewContentSchema = z.object({
+const searchWorkflowContentSchema = z.object({
   pattern: z
     .string()
     .describe(
-      'Text to search for within MR-review run transcripts (messages, tool calls, tool outputs) — not just titles. Matches literal text only, not meaning — if a multi-word phrase finds nothing, retry with a single keyword or a regex OR-pattern (e.g. "hardware|PC") before giving up.',
+      'Text to search for within workflow run transcripts (messages, tool calls, tool outputs) — not just titles. Matches literal text only, not meaning — if a multi-word phrase finds nothing, retry with a single keyword or a regex OR-pattern (e.g. "hardware|PC") before giving up.',
     ),
   mode: z
     .enum(['substring', 'regex'])
@@ -593,6 +610,7 @@ const searchReviewContentSchema = z.object({
     .describe(
       "'substring' (default, literal text) or 'regex' (case-insensitive POSIX regex). Fuzzy matching isn't supported for content search.",
     ),
+  kinds: workflowKindsSchema,
   projects: z.array(z.string()).optional(),
   limit: z.number().min(1).max(50).optional().default(20),
   ...snippetControlSchema,
@@ -632,11 +650,12 @@ function extractSnippet(
   );
 }
 
-const searchReviewContent = tool(
-  async ({ pattern, mode, projects, limit, radius, full }) => {
+const searchWorkflowContent = tool(
+  async ({ pattern, mode, kinds, projects, limit, radius, full }) => {
     const rows = await runsDal.searchContent({
       pattern,
       mode,
+      kinds,
       projects,
       limit,
     });
@@ -657,10 +676,10 @@ const searchReviewContent = tool(
     };
   },
   {
-    name: 'search_review_content',
+    name: 'search_workflow_content',
     description:
-      'Search within what was actually said in past MR reviews (assistant messages, tool calls, tool outputs), not just thread titles. Returns matching runs with a short snippet; use query_review_run for the full transcript.',
-    schema: searchReviewContentSchema,
+      'Search within what was actually said in past workflow runs — MR reviews, Task Resolve, work-item resolve (assistant messages, tool calls, tool outputs), not just thread titles. Returns matching runs with a short snippet; use query_workflow_run for the full transcript.',
+    schema: searchWorkflowContentSchema,
   },
 );
 
@@ -793,6 +812,342 @@ const getUsageTotals = tool(() => analyticsService.getUsage(), {
   schema: z.object({}),
 });
 
+// Read by needsToolApproval in agent.ts — every tool here that starts or changes work must be approved by the user first.
+const requiresApproval = { requiresApproval: true };
+
+// Service-layer AppErrors (not found, already cancelled, bad repo URL) are answers the model should relay, not crashes.
+async function asToolResult<T>(fn: () => Promise<T>) {
+  try {
+    return await fn();
+  } catch (err) {
+    if (err instanceof AppError) return { error: err.message };
+    throw err;
+  }
+}
+
+function isValidTimeZone(timeZone: string) {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function zonedOffsetMs(instant: number, timeZone: string) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    })
+      .formatToParts(instant)
+      .map((p) => [p.type, Number(p.value)]),
+  );
+  const asUtc = Date.UTC(
+    parts.year,
+    parts.month - 1,
+    parts.day,
+    parts.hour,
+    parts.minute,
+    parts.second,
+  );
+  return asUtc - instant;
+}
+
+// The schedules API takes a UTC instant the browser already converted; the model gets wall-clock time instead so it never does tz arithmetic itself.
+function localToUtc(local: string, timeZone: string): Date {
+  const [date, time] = local.split('T');
+  const [y, mo, d] = date.split('-').map(Number);
+  const [h, mi] = time.split(':').map(Number);
+  const wallAsUtc = Date.UTC(y, mo - 1, d, h, mi);
+  const firstGuess = wallAsUtc - zonedOffsetMs(wallAsUtc, timeZone);
+  // Second pass corrects a guess that landed on the other side of a DST transition.
+  return new Date(wallAsUtc - zonedOffsetMs(firstGuess, timeZone));
+}
+
+const localDateTimeSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/)
+  .describe(
+    'Local wall-clock time in the schedule timezone, "YYYY-MM-DDTHH:mm" — not UTC, no offset.',
+  );
+
+const timeSchema = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+  .describe('24-hour local time, "HH:mm".');
+
+const recurrenceSchema = z.discriminatedUnion('freq', [
+  z.object({ freq: z.literal('daily'), time: timeSchema }),
+  z.object({
+    freq: z.literal('weekly'),
+    time: timeSchema,
+    daysOfWeek: z
+      .array(z.number().int().min(0).max(6))
+      .min(1)
+      .describe('0 = Sunday … 6 = Saturday.'),
+  }),
+  z.object({
+    freq: z.literal('monthly'),
+    time: timeSchema,
+    dayOfMonth: z.number().int().min(1).max(28),
+  }),
+]);
+
+const scheduleFieldsSchema = z.object({
+  title: z.string().min(1).max(200),
+  prompt: z
+    .string()
+    .min(1)
+    .max(20_000)
+    .describe('The task the agent will carry out in the repo on each run.'),
+  timezone: z
+    .string()
+    .min(1)
+    .max(100)
+    .refine(isValidTimeZone, 'Not a valid IANA timezone')
+    .describe(
+      "IANA timezone (e.g. Europe/Rome) the times are in. Use the user's timezone from the current-time line unless they name another.",
+    ),
+  scheduledFor: localDateTimeSchema
+    .optional()
+    .describe(
+      'One-time schedule: when it fires, as local "YYYY-MM-DDTHH:mm". Give exactly one of scheduledFor or recurrence.',
+    ),
+  recurrence: recurrenceSchema
+    .optional()
+    .describe(
+      'Recurring schedule cadence. Give exactly one of scheduledFor or recurrence.',
+    ),
+  endDate: localDateTimeSchema
+    .optional()
+    .describe('Recurring only: no occurrences after this local date-time.'),
+});
+
+type ScheduleFields = z.infer<typeof scheduleFieldsSchema>;
+
+function toServiceBody(fields: ScheduleFields) {
+  const { title, prompt, timezone, scheduledFor, recurrence, endDate } = fields;
+  if (!scheduledFor === !recurrence) {
+    throw new AppError(400, 'Give exactly one of scheduledFor or recurrence');
+  }
+  if (scheduledFor) {
+    if (endDate) {
+      throw new AppError(400, 'endDate only applies to recurring schedules');
+    }
+    const fireAt = localToUtc(scheduledFor, timezone);
+    if (fireAt.getTime() <= Date.now()) {
+      throw new AppError(400, `scheduledFor ${scheduledFor} is in the past`);
+    }
+    return { title, prompt, timezone, scheduledFor: fireAt.toISOString() };
+  }
+  return {
+    title,
+    prompt,
+    timezone,
+    recurrence: recurrence!,
+    ...(endDate && { endDate: localToUtc(endDate, timezone).toISOString() }),
+  };
+}
+
+function summarizeSchedule(schedule: TaskSchedule) {
+  return {
+    id: schedule.id,
+    title: schedule.title,
+    status: schedule.status,
+    provider: schedule.provider,
+    project: schedule.project_path,
+    recurrence: schedule.recurrence,
+    scheduled_for: schedule.recurrence ? undefined : schedule.scheduled_for,
+    timezone: schedule.timezone,
+    end_date: schedule.end_date,
+  };
+}
+
+const scheduleIdSchema = z.object({
+  id: z.string().describe('Schedule id, from list_schedules.'),
+});
+
+const listSchedules = tool(
+  async () => {
+    const schedules = await schedulesService.list();
+    return {
+      schedules: schedules.map((s) => ({
+        ...summarizeSchedule(s),
+        nextRun: s.nextRun,
+        repoUrl: s.repoUrl,
+      })),
+    };
+  },
+  {
+    name: 'list_schedules',
+    description:
+      'List every Task Resolve schedule (one-time and recurring): status, repo, cadence, timezone and next run. Use get_schedule for one schedule’s prompt and the runs it has spawned.',
+    schema: z.object({}),
+  },
+);
+
+const getSchedule = tool(
+  ({ id }) =>
+    asToolResult(async () => {
+      const schedule = await schedulesService.getById(id);
+      return {
+        ...summarizeSchedule(schedule),
+        prompt: schedule.prompt,
+        created_by: schedule.created_by,
+        nextRun: schedule.nextRun,
+        repoUrl: schedule.repoUrl,
+        runs: schedule.runs.map((t) => ({
+          threadId: t.id,
+          title: t.title,
+          status: t.latest_run_status,
+          started_at: t.latest_run_started_at,
+          completed_at: t.latest_run_completed_at,
+        })),
+      };
+    }),
+  {
+    name: 'get_schedule',
+    description:
+      'Inspect one Task Resolve schedule: its prompt, cadence, next run, and the threads its runs created (most recent first). Pass a threadId to query_workflow_thread_runs to dig into a run.',
+    schema: scheduleIdSchema,
+  },
+);
+
+// Built per run around the caller's session, and only for admins — a non-admin's model never sees these tools at all.
+function buildAdminScheduleTools(session: Session): DynamicStructuredTool[] {
+  const createSchedule = tool(
+    ({ repoUrl, ...fields }) =>
+      asToolResult(async () =>
+        summarizeSchedule(
+          await schedulesService.create(
+            { ...toServiceBody(fields), repoUrl },
+            session,
+          ),
+        ),
+      ),
+    {
+      name: 'create_schedule',
+      description:
+        'Create a Task Resolve schedule that runs an agent against a repo with the given prompt, either once at scheduledFor or on a recurrence. Confirm the repo, prompt, timing and timezone with the user before calling.',
+      schema: scheduleFieldsSchema.extend({
+        repoUrl: z
+          .string()
+          .min(1)
+          .max(2048)
+          .describe('Full repo URL, e.g. https://gitlab.com/group/repo.'),
+      }),
+      metadata: requiresApproval,
+    },
+  );
+
+  const updateSchedule = tool(
+    ({ id, ...fields }) =>
+      asToolResult(async () =>
+        summarizeSchedule(
+          (await schedulesService.update(id, toServiceBody(fields)))!,
+        ),
+      ),
+    {
+      name: 'update_schedule',
+      description:
+        "Replace a schedule's title, prompt, timing and timezone for every future occurrence (the repo can't change). Send the full set of fields, not just the changed ones — call get_schedule first to fill in the rest.",
+      schema: scheduleFieldsSchema.extend(scheduleIdSchema.shape),
+      metadata: requiresApproval,
+    },
+  );
+
+  const scheduleAction = (
+    name: string,
+    description: string,
+    action: (id: string) => Promise<TaskSchedule | undefined>,
+  ) =>
+    tool(
+      ({ id }) =>
+        asToolResult(async () => summarizeSchedule((await action(id))!)),
+      {
+        name,
+        description,
+        schema: scheduleIdSchema,
+        metadata: requiresApproval,
+      },
+    );
+
+  const runScheduleNow = tool(
+    ({ id }) =>
+      asToolResult(async () => {
+        const { thread, run } = await schedulesService.runNow(id);
+        return { threadId: thread.id, runId: run.id, status: run.status };
+      }),
+    {
+      name: 'run_schedule_now',
+      description:
+        "Fire a schedule's task immediately, once, without changing its cadence. Returns the new thread and run ids.",
+      schema: scheduleIdSchema,
+      metadata: requiresApproval,
+    },
+  );
+
+  const submitTaskTool = tool(
+    (body) =>
+      asToolResult(async () => {
+        const { thread, run } = await submitTask(body, session);
+        return { threadId: thread.id, runId: run.id, status: run.status };
+      }),
+    {
+      name: 'submit_task',
+      description:
+        'Submit a one-off Task Resolve run right now (no schedule): an agent works the prompt in the repo and may open a merge/pull request. Returns the new thread and run ids — use query_workflow_thread_runs / query_workflow_run to follow it.',
+      schema: z.object({
+        title: z.string().min(1).max(200),
+        repoUrl: z
+          .string()
+          .min(1)
+          .max(2048)
+          .describe('Full repo URL, e.g. https://gitlab.com/group/repo.'),
+        prompt: z.string().min(1).max(20_000),
+      }),
+      metadata: requiresApproval,
+    },
+  );
+
+  return [
+    createSchedule,
+    updateSchedule,
+    scheduleAction(
+      'pause_schedule',
+      'Pause an active schedule; no occurrences fire until it is resumed.',
+      schedulesService.pause,
+    ),
+    scheduleAction(
+      'resume_schedule',
+      'Resume a paused schedule.',
+      schedulesService.resume,
+    ),
+    scheduleAction(
+      'cancel_schedule',
+      'Permanently cancel a schedule. It cannot be resumed afterwards.',
+      schedulesService.cancel,
+    ),
+    runScheduleNow,
+    submitTaskTool,
+  ];
+}
+
+function buildScheduleTools(session?: Session) {
+  return [
+    listSchedules,
+    getSchedule,
+    ...(session && isAdmin(session) ? buildAdminScheduleTools(session) : []),
+  ];
+}
+
 type BuildChatToolsOptions = {
   server: boolean;
   gitlab: boolean;
@@ -800,6 +1155,7 @@ type BuildChatToolsOptions = {
   webSearch: boolean;
   gitlabToken?: string;
   githubToken?: string;
+  session?: Session;
 };
 
 // Built fresh per run, not a module singleton like the workflows' shared bot connections — the user's token rides as a per-request header, so the MCP client must be constructed and torn down within the run's own lifetime.
@@ -810,6 +1166,7 @@ export async function buildChatTools({
   webSearch,
   gitlabToken,
   githubToken,
+  session,
 }: BuildChatToolsOptions): Promise<{
   tools: DynamicStructuredTool[];
   close: () => Promise<void>;
@@ -844,14 +1201,15 @@ export async function buildChatTools({
   if (server) {
     tools.push(
       queryProjectMemories,
-      queryReviewThreads,
-      queryReviewThreadRuns,
-      queryReviewRun,
-      searchReviewContent,
+      queryWorkflowThreads,
+      queryWorkflowThreadRuns,
+      queryWorkflowRun,
+      searchWorkflowContent,
       getRunAnalytics,
       getRunAnalyticsByRepo,
       getRunTrend,
       getUsageTotals,
+      ...buildScheduleTools(session),
     );
   }
 

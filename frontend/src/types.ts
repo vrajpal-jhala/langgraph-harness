@@ -79,6 +79,7 @@ export type ChatRunInput = {
     github: boolean;
     webSearch: boolean;
   };
+  timezone?: string;
 };
 
 export type WorkItemResolveRunInput = {

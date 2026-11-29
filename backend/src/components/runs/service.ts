@@ -79,6 +79,7 @@ async function resolveSecrets(session?: Session) {
     githubToken: await getAccessToken(session.id, GitProvider.GitHub),
     openRouterKey: await settingsService.getOpenRouterKey(session.id),
     userId: session.id,
+    session,
   };
 }
 

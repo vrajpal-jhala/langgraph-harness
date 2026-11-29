@@ -32,6 +32,7 @@ export const chatAgentNode: GraphNode<typeof chatState> = async (
       configurable?.toolsEnabled,
       configurable?.userId,
       configurable?.currentThreadId ?? '',
+      configurable?.timezone,
       signal,
       configurable?.resuming ?? false,
     );

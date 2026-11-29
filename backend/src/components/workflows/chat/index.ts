@@ -10,6 +10,7 @@ import {
   type RunContext,
   type RunEvent,
   RunKind,
+  type Session,
   type Workflow,
 } from '#types.js';
 
@@ -43,6 +44,7 @@ type ChatSecrets = {
   githubToken?: string;
   openRouterKey: string;
   userId?: string;
+  session?: Session;
 };
 
 async function buildChatWorkflow() {
@@ -68,6 +70,7 @@ async function* resumeWithDecision(
   decision: ResumePayload,
   tools: DynamicStructuredTool[],
   secrets: ChatSecrets,
+  timezone: string | undefined,
   signal?: AbortSignal,
 ): AsyncGenerator<RunEvent> {
   if (!compiledChat) throw new Error('Chat workflow not initialized');
@@ -150,6 +153,7 @@ async function* resumeWithDecision(
       openRouterKey: secrets.openRouterKey,
       userId: secrets.userId,
       currentThreadId: threadId,
+      timezone,
       resuming: true,
     },
     streamMode: ['messages', 'tools', 'custom', 'checkpoints'],
@@ -215,9 +219,8 @@ export const chatWorkflow: Workflow<ChatRunInput, ChatSecrets> = {
   startMode: 'immediate',
   interruptible: true,
   buildInput: async (threadId, body) => {
-    const { message, images, model, reasoning, tools } = body as Static<
-      typeof sendChatMessageSchema
-    >;
+    const { message, images, model, reasoning, tools, timezone } =
+      body as Static<typeof sendChatMessageSchema>;
 
     // Two concurrent runs on the same thread would race on the same checkpointer thread_id.
     if (await runsDal.hasActive(threadId)) throw errors.runs.alreadyRunning();
@@ -248,6 +251,7 @@ export const chatWorkflow: Workflow<ChatRunInput, ChatSecrets> = {
       model,
       reasoning: reasoning ?? false,
       tools,
+      timezone,
     };
   },
   init: async () => {
@@ -279,6 +283,7 @@ export const chatWorkflow: Workflow<ChatRunInput, ChatSecrets> = {
       webSearch: toolsEnabled.webSearch,
       gitlabToken: secrets.gitlabToken,
       githubToken: secrets.githubToken,
+      session: secrets.session,
     });
 
     try {
@@ -289,6 +294,7 @@ export const chatWorkflow: Workflow<ChatRunInput, ChatSecrets> = {
           ctx.decision,
           tools,
           secrets,
+          input.timezone,
           signal,
         );
         return;
@@ -310,6 +316,7 @@ export const chatWorkflow: Workflow<ChatRunInput, ChatSecrets> = {
             userId: secrets.userId,
             toolsEnabled,
             currentThreadId: threadId,
+            timezone: input.timezone,
             ...(fromCheckpointId && { checkpoint_id: fromCheckpointId }),
           },
           streamMode: ['messages', 'tools', 'custom', 'checkpoints'],

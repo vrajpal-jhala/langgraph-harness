@@ -24,4 +24,5 @@ export const sendChatMessageSchema = t.Object({
     github: t.Boolean(),
     webSearch: t.Boolean(),
   }),
+  timezone: t.String({ minLength: 1, maxLength: 100 }),
 });
