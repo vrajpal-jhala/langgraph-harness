@@ -19,6 +19,8 @@ const CompletionSchema = z.object({
 });
 
 const MAX_ASSESS_RETRIES = 2;
+// Longer than the other one-shot calls: the whole run's conversation is its input.
+const ASSESS_TIMEOUT_MS = 120_000;
 
 function buildCompletionPrompt(repoInstructions: string) {
   return [
@@ -60,7 +62,10 @@ export async function assessCompletion(params: {
       const { parsed } = await withBackendLimit(
         modelConfig.provider,
         undefined,
-        () => classifier.invoke([...params.messages, ['human', prompt]]),
+        () =>
+          classifier.invoke([...params.messages, ['human', prompt]], {
+            timeout: ASSESS_TIMEOUT_MS,
+          }),
       );
 
       if (!parsed) {

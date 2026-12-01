@@ -1065,6 +1065,7 @@ const RunTimeline = ({
                   WriteTargetGuard: 'Write outside this run',
                   ExtractProjectMemory: 'Memory reflection',
                   HumanApproval: 'Split approval',
+                  StepBudgetNudge: 'Step budget running out',
                 }[event.data.middleware];
                 const label = `Corrective nudge (${nudgeReason})`;
 

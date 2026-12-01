@@ -24,6 +24,8 @@ type GuardRuntime = { configurable?: GuardConfigurable };
 const NUDGE_LIMIT = 3;
 // Much higher than NUDGE_LIMIT — a read is safe to keep re-running, so only genuinely excessive repetition (not a normal spaced-out re-check) should abort it.
 const READ_ABORT_LIMIT = 10;
+// A write retried with slightly different args each time (e.g. a shifted draft-note line) never trips the exact-args streak; production loops ran 50–80 rejections deep.
+const WRITE_FAILURE_STREAK_LIMIT = 10;
 
 export function duplicateCallGuardMiddleware({
   readToolNames,
@@ -113,16 +115,21 @@ export function duplicateCallGuardMiddleware({
       const errors = config?.toolErrorCounts;
 
       const key = toolCallKey(request.toolCall.name, request.toolCall.args);
+      // `|*` can't collide with a real key, whose suffix is always JSON.
+      const nameKey = `${request.toolCall.name}|*`;
       const id = request.toolCall.id ?? '';
       const isRead = readToolNames.has(request.toolCall.name);
 
-      // Counts CONSECUTIVE failures of this exact call and aborts past NUDGE_LIMIT.
+      // Counts CONSECUTIVE failures of this exact call (aborts past NUDGE_LIMIT) and, for a write, of this tool under any args (aborts past WRITE_FAILURE_STREAK_LIMIT).
       const bumpErrorOrAbort = (errorOutput: string) => {
         if (!errors) return;
-        for (const k of [...errors.keys()]) if (k !== key) errors.delete(k); // any other call's failure breaks the streak
+        for (const k of [...errors.keys()])
+          if (k !== key && k !== nameKey) errors.delete(k); // any other tool's failure breaks the streak
         const n = (errors.get(key) ?? 0) + 1;
         errors.set(key, n);
-        if (n < NUDGE_LIMIT) return;
+        const nameStreak = isRead ? 0 : (errors.get(nameKey) ?? 0) + 1;
+        if (!isRead) errors.set(nameKey, nameStreak);
+        if (n < NUDGE_LIMIT && nameStreak < WRITE_FAILURE_STREAK_LIMIT) return;
 
         // emit before throwing — otherwise the call that triggered the abort leaves no trace in the run's event log
         emitToolInputEvent(request.runtime, {
@@ -136,7 +143,11 @@ export function duplicateCallGuardMiddleware({
           output: errorOutput,
           subagentId: config?.subagentId,
         });
-        throw abort('failed', NUDGE_LIMIT);
+        throw n >= NUDGE_LIMIT
+          ? abort('failed', NUDGE_LIMIT)
+          : new RunAbortedError(
+              `Tool \`${request.toolCall.name}\` failed ${WRITE_FAILURE_STREAK_LIMIT} times in a row. Aborting run.`,
+            );
       };
       const repeatedCallMessage = (limit: number) =>
         `Tool \`${request.toolCall.name}\` was called with the same arguments ${limit} times.`;

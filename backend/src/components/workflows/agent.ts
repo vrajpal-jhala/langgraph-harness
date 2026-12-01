@@ -228,8 +228,8 @@ function buildAgent(model: string, host: GitHost): CompiledAgent {
       ),
     ),
     extractProjectMemoryMiddleware({
-      llm,
-      provider: modelConfig.provider,
+      modelConfig,
+      reasoning: false,
       curationGuidance: MEMORY_CURATION_GUIDANCE,
       phrasingGuidance: MEMORY_PHRASING_GUIDANCE,
       reflectPrompt: MEMORY_REFLECT_PROMPT,
@@ -257,11 +257,9 @@ function buildAgent(model: string, host: GitHost): CompiledAgent {
   ];
 
   return createAgent({
-    model: buildChatModel(
-      modelConfig,
-      false,
-      config.generation.agentPresencePenalty,
-    ),
+    model: buildChatModel(modelConfig, false, {
+      presencePenalty: config.generation.agentPresencePenalty,
+    }),
     tools: tools.getAll(host),
     middleware,
     contextSchema: sandboxAgentToolContextSchema,

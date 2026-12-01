@@ -66,6 +66,7 @@ export type WorkflowConfigurable = {
   memoryReflectNudged: { nudged: boolean };
   noToolCallNudged: { nudged: boolean };
   trailingQuestionNudged: { nudged: boolean };
+  stepBudget: { startStep?: number; nudged: boolean };
   host: GitHost;
   repoKey: string;
   projectPath: string;

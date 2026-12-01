@@ -60,7 +60,9 @@ async function fetchDiffLineMap(
   }>;
 
   const file = files.find((f) => f.new_path === args.new_path);
-  return file?.diff ? parseDiffLineMap(file.diff) : undefined;
+  if (!file) return null;
+  // GitLab blanks the diff of a collapsed (too large) file that is still part of the MR.
+  return file.diff ? parseDiffLineMap(file.diff) : undefined;
 }
 
 // Diffs the exact base_sha/head_sha GitLab reported, not branch names — a branch can move mid-review and validate against the wrong version.
@@ -81,12 +83,35 @@ async function fetchLocalDiffLineMap(
     newPath,
     signal,
   );
-  // undefined when the local diff is missing/unparseable
-  if (!diff.trim()) return undefined;
+  // Nothing changed in this path between base and head, so a note can't anchor to it.
+  if (!diff.trim()) return null;
 
   const map = parseDiffLineMap(diff);
   if (!map.newLines.size && !map.oldLines.size) return undefined;
   return map;
+}
+
+const SHA_PATTERN = /^[0-9a-f]{40}$/;
+
+function rejectToolCall(
+  request: {
+    runtime: Parameters<typeof emitToolInputEvent>[0];
+    toolCall: { id?: string; args?: Record<string, unknown> };
+  },
+  name: string,
+  error: string,
+) {
+  const id = request.toolCall.id ?? '';
+  const content = JSON.stringify({ error });
+
+  emitToolInputEvent(request.runtime, {
+    id,
+    name,
+    input: request.toolCall.args ?? {},
+  });
+  emitToolOutputEvent(request.runtime, { id, output: content });
+
+  return new ToolMessage({ content, tool_call_id: id });
 }
 
 const positionKey = (p: {
@@ -213,42 +238,38 @@ export function draftIntegrityMiddleware({
 
         // create_draft_note only produces diff-anchored notes — a missing position would otherwise silently post as an unanchored top-level MR comment
         if (!position?.new_path) {
-          const id = request.toolCall.id ?? '';
-          const content = JSON.stringify({
-            error:
-              'create_draft_note requires position.new_path (with old_line and/or new_line) to anchor the note to a diff line. Findings outside the diff range are not commentable here.',
-          });
-
-          emitToolInputEvent(request.runtime, {
-            id,
+          return rejectToolCall(
+            request,
             name,
-            input: request.toolCall.args ?? {},
-          });
-          emitToolOutputEvent(request.runtime, { id, output: content });
+            'create_draft_note requires position.new_path (with old_line and/or new_line) to anchor the note to a diff line. Findings outside the diff range are not commentable here.',
+          );
+        }
 
-          return new ToolMessage({ content, tool_call_id: id });
+        // The model sometimes truncates or mangles a copied SHA; GitLab can't anchor a note to it and the local diff fails on every retry.
+        const badSha = (['base_sha', 'start_sha', 'head_sha'] as const).find(
+          (key) => position[key] && !SHA_PATTERN.test(position[key]),
+        );
+        if (badSha) {
+          return rejectToolCall(
+            request,
+            name,
+            `position.${badSha} must be the full 40-character SHA from get_merge_request's diff_refs, copied exactly.`,
+          );
         }
 
         // GitLab accepts base_sha === head_sha (a zero-width diff) but can never render the resulting note — reject it first.
         if (position.base_sha && position.head_sha === position.base_sha) {
-          const id = request.toolCall.id ?? '';
-          const content = JSON.stringify({
-            error:
-              'position.base_sha must not equal position.head_sha — use the real diff_refs from get_merge_request (base_sha is the merge-base commit, not sourceSha).',
-          });
-
-          emitToolInputEvent(request.runtime, {
-            id,
+          return rejectToolCall(
+            request,
             name,
-            input: request.toolCall.args ?? {},
-          });
-          emitToolOutputEvent(request.runtime, { id, output: content });
-
-          return new ToolMessage({ content, tool_call_id: id });
+            'position.base_sha must not equal position.head_sha — use the real diff_refs from get_merge_request (base_sha is the merge-base commit, not sourceSha).',
+          );
         }
 
         if (configurable?.diffLineMapCache) {
           let map = configurable.diffLineMapCache.get(position.new_path);
+          // Set when a source answered that the path has no diff, as opposed to no source answering at all.
+          let notInDiff = false;
 
           if (
             !map &&
@@ -257,13 +278,15 @@ export function draftIntegrityMiddleware({
             position.head_sha
           ) {
             try {
-              map = await fetchLocalDiffLineMap(
+              const local = await fetchLocalDiffLineMap(
                 configurable,
                 position.new_path,
                 position.base_sha,
                 position.head_sha,
                 signal,
               );
+              notInDiff = local === null;
+              map = local ?? undefined;
             } catch (err) {
               logger.error(
                 { err, path: position.new_path },
@@ -280,7 +303,7 @@ export function draftIntegrityMiddleware({
             args.merge_request_iid
           ) {
             try {
-              map = await fetchDiffLineMap(
+              const remote = await fetchDiffLineMap(
                 getFileDiffTool,
                 {
                   project_id: args.project_id,
@@ -289,6 +312,8 @@ export function draftIntegrityMiddleware({
                 },
                 signal,
               );
+              notInDiff = remote === null;
+              map = remote ?? undefined;
             } catch (err) {
               logger.error(
                 { err, path: position.new_path },
@@ -297,28 +322,25 @@ export function draftIntegrityMiddleware({
             }
           }
 
-          if (map) configurable.diffLineMapCache.set(position.new_path, map);
-
           if (map) {
+            configurable.diffLineMapCache.set(position.new_path, map);
+
             const verdict = validatePosition(map, position);
-
             if ('error' in verdict) {
-              const id = request.toolCall.id ?? '';
-              const content = JSON.stringify({
-                error: `Invalid position for ${position.new_path}: ${verdict.error}`,
-              });
-
-              emitToolInputEvent(request.runtime, {
-                id,
+              return rejectToolCall(
+                request,
                 name,
-                input: request.toolCall.args ?? {},
-              });
-              emitToolOutputEvent(request.runtime, { id, output: content });
-
-              return new ToolMessage({ content, tool_call_id: id });
+                `Invalid position for ${position.new_path}: ${verdict.error}`,
+              );
             }
+          } else if (notInDiff) {
+            return rejectToolCall(
+              request,
+              name,
+              `${position.new_path} has no changes in this merge request's diff, so a note can't be anchored to it. Comment only on files the MR changes.`,
+            );
           } else {
-            // no map from local git or the GitLab fallback — validation silently skipped
+            // no source could be reached — validation skipped
             logger.warn(
               { path: position.new_path },
               'draftIntegrityMiddleware has no diff line map — skipping position validation, call goes to GitLab unchecked',

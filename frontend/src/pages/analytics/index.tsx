@@ -102,7 +102,10 @@ const sandboxedResolveNudges = [
 ];
 
 const NUDGE_MIDDLEWARES: Record<RunKind, { key: string; label: string }[]> = {
-  [RunKind.MrReview]: commonNudges,
+  [RunKind.MrReview]: [
+    ...commonNudges,
+    { key: 'StepBudgetNudge', label: 'Step budget nudge' },
+  ],
   [RunKind.Chat]: [{ key: 'HumanApproval', label: 'Human approval' }],
   [RunKind.WorkItemResolve]: sandboxedResolveNudges,
   [RunKind.TaskResolve]: sandboxedResolveNudges,

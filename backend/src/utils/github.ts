@@ -433,7 +433,9 @@ export async function fetchPullRequestFilePatch(
     );
     const files = (await res.json()) as { filename: string; patch?: string }[];
     const file = files.find((f) => f.filename === path);
-    if (file || files.length < 100) return file?.patch;
+    // null: the PR doesn't touch the file. undefined: it does, but GitHub omits the patch (binary or too large).
+    if (file) return file.patch;
+    if (files.length < 100) return null;
   }
 }
 

@@ -144,6 +144,8 @@ export const config = {
     temperature: 0.1,
     // Agent turns only — near-greedy Qwen loops on "Let me now check…" without a tool call, and the penalty skews JSON verdict calls.
     agentPresencePenalty: 1.5,
+    // 2.4x the slowest healthy agent call seen (125s); one-shot calls pass a shorter `timeout` per call.
+    modelCallTimeoutMs: 5 * 60 * 1000, // 5 minutes
     reasoning: false,
     provider: {
       [LLMProvider.OpenRouter]: {
@@ -181,6 +183,8 @@ export const config = {
     lockDuration: 5 * 60 * 1000,
     maxStalledCount: 2,
     runTimeout: 10 * 60 * 1000, // 10 minutes
+    // The step budget nudge's prompt promises "about 20 more turns", which holds for a limit near 400.
+    recursionLimit: 400,
     projectPathFilters: workflowProjectPathFilters,
     // Source branches matching this pattern are stable/promotion branches — skip review.
     stableBranchPattern:

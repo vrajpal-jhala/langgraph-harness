@@ -695,7 +695,8 @@ export type WorkflowEvent =
           | 'NoToolCallGuard'
           | 'DiscussionCheckGuard'
           | 'WriteTargetGuard'
-          | 'HumanApproval';
+          | 'HumanApproval'
+          | 'StepBudgetNudge';
         prompt: string;
         timestamp: number;
         subagentId?: string;

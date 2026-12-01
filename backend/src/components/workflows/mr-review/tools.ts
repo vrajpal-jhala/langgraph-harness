@@ -621,11 +621,9 @@ function buildVerifier(model: string, reasoning: boolean): CompiledVerifier {
   const messageTokenCache = new WeakMap();
 
   return createAgent({
-    model: buildChatModel(
-      modelConfig,
-      reasoning,
-      config.generation.agentPresencePenalty,
-    ),
+    model: buildChatModel(modelConfig, reasoning, {
+      presencePenalty: config.generation.agentPresencePenalty,
+    }),
     tools: VERIFIER_TOOLS,
     systemPrompt: VERIFIER_SYSTEM_PROMPT,
     // Same relative ordering as the reviewer agent's middleware stack (agent.ts): toolOutputCap outermost of the wrapToolCall group, duplicateCallGuard before noToolCallGuard, contextUsage/llmBackendLimiter innermost.
@@ -814,7 +812,7 @@ async function diffLineMapFor(
   configurable: Partial<WorkflowConfigurable>,
   path: string,
   signal?: AbortSignal,
-): Promise<DiffLineMap | undefined> {
+): Promise<DiffLineMap | null | undefined> {
   const cached = configurable.diffLineMapCache?.get(path);
   if (cached) return cached;
 
@@ -843,6 +841,7 @@ async function diffLineMapFor(
         path,
         signal,
       );
+      if (!diff.trim()) return null;
     } catch (err) {
       logger.error(
         { err, path },
@@ -854,13 +853,14 @@ async function diffLineMapFor(
   // A revived retry's branch is gone, so its diff only exists on GitHub.
   if (!diff.trim() && projectPath && codeChangeRequestNumber) {
     try {
-      diff =
-        (await fetchPullRequestFilePatch(
-          projectPath,
-          codeChangeRequestNumber,
-          path,
-          signal,
-        )) ?? '';
+      const patch = await fetchPullRequestFilePatch(
+        projectPath,
+        codeChangeRequestNumber,
+        path,
+        signal,
+      );
+      if (patch === null) return null;
+      diff = patch ?? '';
     } catch (err) {
       logger.error(
         { err, path },
@@ -899,6 +899,14 @@ const submitReview = tool(
     const invalid: { path: string; line: number; error: string }[] = [];
     for (const c of comments) {
       const map = await diffLineMapFor(configurable, c.path, runtime.signal);
+      if (map === null) {
+        invalid.push({
+          path: c.path,
+          line: c.line,
+          error: `${c.path} has no changes in this pull request's diff, so a comment can't be anchored to it. Comment only on files the PR changes.`,
+        });
+        continue;
+      }
       if (!map) {
         logger.warn(
           { path: c.path },

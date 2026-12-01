@@ -565,6 +565,7 @@ export const taskResolveWorkflow: Workflow<TaskResolveRunInput> = {
       const thread = await threadsDal.findById(threadId);
       if (!thread?.metadata?.codeChangeRequestNumber) {
         try {
+          // No signal: a timed-out run's is already aborted and would cancel this cleanup's git commands.
           yield* abandonBranchIfEmpty({
             repo,
             worktreeRepoPath: worktree.repoPath,
@@ -572,7 +573,6 @@ export const taskResolveWorkflow: Workflow<TaskResolveRunInput> = {
             defaultBranch,
             entityType: 'task',
             entityId: threadId,
-            signal,
           });
         } catch (cleanupErr) {
           logger.error(

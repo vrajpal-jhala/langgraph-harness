@@ -14,10 +14,25 @@ const OPENAI_COMPATIBLE_BASE_URL: Partial<Record<LLMProvider, string>> = {
   [LLMProvider.Groq]: 'https://api.groq.com/openai/v1',
 };
 
+// ChatOllama has no timeout option, only a custom fetch.
+const fetchWithTimeout: typeof fetch = (input, init) =>
+  fetch(input, {
+    ...init,
+    signal: init?.signal
+      ? AbortSignal.any([
+          init.signal,
+          AbortSignal.timeout(config.generation.modelCallTimeoutMs),
+        ])
+      : AbortSignal.timeout(config.generation.modelCallTimeoutMs),
+  });
+
 export function buildChatModel(
   modelConfig: LLM,
   reasoning: boolean,
-  presencePenalty?: number,
+  {
+    presencePenalty,
+    maxTokens,
+  }: { presencePenalty?: number; maxTokens?: number } = {},
 ): BaseChatModel {
   const apiKey = config.generation.provider[modelConfig.provider].apiKey;
 
@@ -28,6 +43,8 @@ export function buildChatModel(
       baseUrl: config.generation.provider[modelConfig.provider].url,
       think: reasoning,
       headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
+      numPredict: maxTokens,
+      fetch: fetchWithTimeout,
     });
   }
 
@@ -40,6 +57,9 @@ export function buildChatModel(
       configuration: {
         baseURL: `${config.generation.provider[modelConfig.provider].url}/v1`,
       },
+      // The OpenAI client retries a call it timed out itself (up to 6 times), so a stall gets one retry before the run's own limit ends it.
+      timeout: config.generation.modelCallTimeoutMs,
+      maxTokens,
       modelKwargs: {
         chat_template_kwargs: { enable_thinking: reasoning },
         ...(presencePenalty && { presence_penalty: presencePenalty }),
@@ -54,15 +74,19 @@ export function buildChatModel(
       temperature: config.generation.temperature,
       apiKey,
       configuration: { baseURL: compatibleBaseUrl },
+      timeout: config.generation.modelCallTimeoutMs,
+      maxTokens,
       // Both Gemini and Groq's OpenAI-compatible endpoints read reasoning effort from this same field.
       modelKwargs: { reasoning_effort: reasoning ? 'high' : 'low' },
     });
   }
 
+  // ChatOpenRouter takes no timeout or fetch option, so only a per-call `timeout` bounds these calls.
   return new ChatOpenRouter({
     model: modelConfig.model,
     temperature: config.generation.temperature,
     apiKey,
+    maxTokens,
     modelKwargs: { reasoning: { enabled: reasoning } },
   });
 }
