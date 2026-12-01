@@ -903,7 +903,7 @@ const submitReview = tool(
         invalid.push({
           path: c.path,
           line: c.line,
-          error: `${c.path} has no changes in this pull request's diff, so a comment can't be anchored to it. Comment only on files the PR changes.`,
+          error: `${c.path} has no changes in this pull request's diff, so a comment can't be anchored to it. Check the path against the PR's changed files; if the finding really is about a file the PR doesn't change, still post it: anchor it on the changed line that causes it and name the other file in the body.`,
         });
         continue;
       }

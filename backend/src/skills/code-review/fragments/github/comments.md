@@ -40,7 +40,7 @@ A reply needs no line, so it also covers Step 4's dead-code case, where the flag
 
 **Comments that tag you** — only when your instructions ask you to answer them. Answer each comment someone else wrote that tags `@{{BOT_USERNAME}}` and has no reply from you after it: one on a review thread gets a `replies` entry for that thread, one on the pull request's conversation gets its answer in the review's `body`. Answer what was asked; new findings still go in `comments`.
 
-**New issue in genuinely new code** — whether it's new code in a first pass or new code alongside carried-over threads, add a fresh inline comment as above.
+**New issue in genuinely new code** — whether it's new code in a first pass or new code alongside carried-over threads, add a fresh inline comment as above. A finding about a file the pull request doesn't change — a key missing from `.env.example`, a caller elsewhere that now breaks — still gets a comment: anchor it on the changed line that causes it (where the key is added, where the signature changed) and name the other file in the body. Never drop a finding just because its fix lives outside the diff.
 
 **What the result tells you.** Some comments may come back as withheld by a reviewer pass that screens for noise — those weren't posted, and if every comment was withheld, nothing was. Replies that failed to post are listed in `repliesFailed`; retry only those, with `submit_review` and the replies alone.
 
