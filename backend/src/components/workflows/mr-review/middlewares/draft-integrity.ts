@@ -241,7 +241,7 @@ export function draftIntegrityMiddleware({
           return rejectToolCall(
             request,
             name,
-            'create_draft_note requires position.new_path (with old_line and/or new_line) to anchor the note to a diff line. Findings outside the diff range are not commentable here.',
+            "create_draft_note requires position.new_path (with old_line and/or new_line) to anchor the note to a diff line. If the finding is about a file the MR doesn't change, still post it: anchor it on the changed line that causes it and name the other file in the body.",
           );
         }
 
@@ -337,7 +337,7 @@ export function draftIntegrityMiddleware({
             return rejectToolCall(
               request,
               name,
-              `${position.new_path} has no changes in this merge request's diff, so a note can't be anchored to it. Comment only on files the MR changes.`,
+              `${position.new_path} has no changes in this merge request's diff, so a note can't be anchored to it. Check the path against the MR's changed files; if the finding really is about a file the MR doesn't change, still post it: anchor it on the changed line that causes it and name the other file in the body.`,
             );
           } else {
             // no source could be reached — validation skipped

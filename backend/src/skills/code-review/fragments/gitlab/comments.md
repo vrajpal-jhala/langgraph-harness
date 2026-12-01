@@ -56,7 +56,7 @@ position:
 
 **Comments that tag you** — only when your instructions ask you to answer them. Reply to each comment someone else wrote that tags `@{{BOT_USERNAME}}` and has no reply from you after it, in its own discussion: `create_merge_request_discussion_note` with that `discussion_id` (a top-level MR comment is a discussion too). Answer what was asked; new findings still go through drafts.
 
-**New issue in genuinely new code** — whether it's new code in a first pass or new code alongside carried-over threads, create a fresh inline thread with `position` as above.
+**New issue in genuinely new code** — whether it's new code in a first pass or new code alongside carried-over threads, create a fresh inline thread with `position` as above. A finding about a file the MR doesn't change — a key missing from `.env.example`, a caller elsewhere that now breaks — still gets a thread: anchor it on the changed line that causes it (where the key is added, where the signature changed) and name the other file in the body. Never drop a finding just because its fix lives outside the diff.
 
 Only comment on specific lines that have concrete, actionable issues — **do not post general MR overviews, summaries of what's done well, or praise comments**. This applies to `bulk_publish_draft_notes`'s optional `note` argument too — leave it unset rather than filling it with a recap of the review outcome. This also rules out hedged observations you don't actually believe are problems — "worth being aware of", "likely fine for now, but", "just flagging" — if your own finding says it's not an issue, don't post it. Only speak up when you'd want the author to change something.
 
