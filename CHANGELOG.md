@@ -6,7 +6,7 @@ All notable changes to langgraph-harness are documented here.
 
 ### Fixes
 
-- **Reviews dropped findings about files the merge request doesn't change** — a finding like "these new settings are missing from `.env.example`" couldn't be attached to `.env.example`, since the merge request doesn't touch it, and the rejection told the review such findings weren't commentable, so it left the finding out and only mentioned it in the run's own summary, where the author never sees it. The review is now told to attach it to the changed line that causes it, such as where the setting is added, and name the other file in the comment. This applies on both GitLab and GitHub.
+- **Reviews dropped findings about files the merge request doesn't change** — a finding like "these new settings are missing from `.env.example`" couldn't be attached to `.env.example`, since the merge request doesn't touch it, and the rejection told the review such findings weren't commentable, so it left the finding out and only mentioned it in the run's own summary, where the author never sees it. The review is now told to attach it to the changed line that causes it, such as where the setting is added, and name the other file in the comment. This applies on both GitLab and GitHub. ([#107](https://github.com/vrajpal-jhala/langgraph-harness/pull/107))
 
 ---
 
