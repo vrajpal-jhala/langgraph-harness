@@ -695,7 +695,7 @@ type CorrectiveNudgeStartEvent = {
 	event: "corrective_nudge_start";
 	data: {
 		id: string;
-		middleware: "DuplicateCallGuard" | "ExtractProjectMemory" | "TrailingQuestionGuard" | "NoToolCallGuard" | "DiscussionCheckGuard" | "WriteTargetGuard" | "HumanApproval";
+		middleware: "DuplicateCallGuard" | "ExtractProjectMemory" | "TrailingQuestionGuard" | "NoToolCallGuard" | "DiscussionCheckGuard" | "WriteTargetGuard" | "HumanApproval" | "StepBudgetNudge";
 		prompt: string;
 		timestamp: number;
 		subagentId?: string;
@@ -1031,7 +1031,7 @@ export declare const app: Elysia<"", {
 				route: string;
 				request: Request;
 				store: {};
-				status: <const Code extends number | keyof import("elysia").StatusMap, const T = Code extends 100 | 404 | 403 | 409 | 400 | 405 | 502 | 413 | 101 | 102 | 103 | 200 | 201 | 202 | 203 | 204 | 205 | 206 | 207 | 208 | 300 | 301 | 302 | 303 | 304 | 307 | 308 | 401 | 402 | 406 | 407 | 408 | 410 | 411 | 412 | 414 | 415 | 416 | 417 | 418 | 420 | 421 | 422 | 423 | 424 | 425 | 426 | 428 | 429 | 431 | 451 | 500 | 501 | 503 | 504 | 505 | 506 | 507 | 508 | 510 | 511 ? {
+				status: <const Code extends number | keyof import("elysia").StatusMap, const T = Code extends 100 | 400 | 404 | 403 | 409 | 405 | 502 | 413 | 101 | 102 | 103 | 200 | 201 | 202 | 203 | 204 | 205 | 206 | 207 | 208 | 300 | 301 | 302 | 303 | 304 | 307 | 308 | 401 | 402 | 406 | 407 | 408 | 410 | 411 | 412 | 414 | 415 | 416 | 417 | 418 | 420 | 421 | 422 | 423 | 424 | 425 | 426 | 428 | 429 | 431 | 451 | 500 | 501 | 503 | 504 | 505 | 506 | 507 | 508 | 510 | 511 ? {
 					readonly 100: "Continue";
 					readonly 101: "Switching Protocols";
 					readonly 102: "Processing";
@@ -2365,6 +2365,7 @@ export declare const app: Elysia<"", {
 								modelError: number;
 								serverRestart: number;
 								generationLoop: number;
+								stepLimit: number;
 							};
 							avgDurationMs: number | null;
 							medianDurationMs: number | null;
@@ -2485,6 +2486,7 @@ export declare const app: Elysia<"", {
 							modelError: number;
 							serverRestart: number;
 							generationLoop: number;
+							stepLimit: number;
 						}[];
 						422: {
 							type: "validation";

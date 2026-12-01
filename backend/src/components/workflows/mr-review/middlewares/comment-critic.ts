@@ -25,6 +25,8 @@ import { logger } from '#utils/logger.js';
 
 // Bypasses modelRetryMiddleware (this is the critic's own LLM call, not the main agent's) — needs its own retry protection.
 const MAX_CRITIC_RETRIES = 2;
+// Healthy calls finish within 15s; without this a hung call holds the run until its 10-minute limit.
+const CRITIC_TIMEOUT_MS = 60_000;
 
 const VerdictSchema = z.object({
   verdicts: z.array(
@@ -381,7 +383,10 @@ export function commentCriticMiddleware({
                       ['human', JSON.stringify(drafts)],
                     ],
                     // Tags this call so index.ts's message stream filter excludes it — an internal verdict call, not a user-facing turn.
-                    { metadata: { lc_source: 'comment_critic' } },
+                    {
+                      metadata: { lc_source: 'comment_critic' },
+                      timeout: CRITIC_TIMEOUT_MS,
+                    },
                   ),
               );
 
@@ -399,6 +404,7 @@ export function commentCriticMiddleware({
             },
             {
               maxRetries: MAX_CRITIC_RETRIES,
+              signal: request.runtime.signal,
               onAttemptFailed: (failedAttempt, err) => {
                 const msg = err instanceof Error ? err.message : String(err);
                 errors.push(`attempt ${failedAttempt}: ${msg}`);

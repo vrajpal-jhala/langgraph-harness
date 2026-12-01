@@ -2,6 +2,21 @@
 
 All notable changes to langgraph-harness are documented here.
 
+## [0.13.1] - 2026-12-01
+
+### Fixes
+
+- **Signing in failed for accounts with only one git host linked** — an account linked to GitLab but not GitHub, or the other way round, could hit an error loading its session. A missing username for the unlinked host is now treated as empty. ([#106](https://github.com/vrajpal-jhala/langgraph-harness/pull/106))
+- **Runs hit their 10-minute limit while saving project memory** — the step that saves lessons from a run could hang and hold the run until it timed out, even though the work itself was done. That step now gives up after 90 seconds, caps how much it can write, and stops retrying once the run has been stopped. ([#106](https://github.com/vrajpal-jhala/langgraph-harness/pull/106))
+- **A stalled model call could hold a run until its time limit** — agent model calls now time out after 5 minutes, and the quicker checks (comment and reply screening, the completion check and branch naming) after 1–2 minutes, so a stuck call fails fast instead of silently using up the run. Chat isn't covered yet. ([#106](https://github.com/vrajpal-jhala/langgraph-harness/pull/106))
+- **Review comments on mangled commit IDs or unchanged files failed over and over** — a draft note with a truncated or garbled commit ID, or on a file the merge request doesn't change, was sent to GitLab, failed there, and was often retried until the run gave up. It's now rejected up front with a message saying exactly what to fix. On GitHub, a comment on a file the pull request doesn't change used to fail the whole review, since a review posts all at once; it's now caught before submitting too. ([#106](https://github.com/vrajpal-jhala/langgraph-harness/pull/106))
+- **Runs could loop on a failing write with slightly different arguments** — retrying the same write, such as a draft note on a shifted line, never counted as a repeat, so a run could fail 50–80 times in a row before its time limit. A run now stops after 10 failures in a row of the same write. ([#106](https://github.com/vrajpal-jhala/langgraph-harness/pull/106))
+- **Long reviews ran out of steps before posting anything** — a review that spent too long investigating hit its step limit with its findings unposted, losing them. At 80% of the limit it's now told to post what it has and finish. This shows up as "Step budget running out" in the run timeline and as a step budget nudge on the Analytics page. ([#106](https://github.com/vrajpal-jhala/langgraph-harness/pull/106))
+- **Timed-out issue and task runs left empty branches behind** — the cleanup that deletes a branch with no commits was cancelled along with the run, so the branch stayed. It now runs after a timeout too. ([#106](https://github.com/vrajpal-jhala/langgraph-harness/pull/106))
+- **Runs that ran out of steps were counted as model errors** — on the Analytics page, a run that used up its step budget before finishing was lumped in with model errors, so there was no way to tell how often it happened or whether the new "post before the step limit" nudge helps. These runs now have their own "Step limit" count and trend line. Runs before this release stay counted as model errors. ([#106](https://github.com/vrajpal-jhala/langgraph-harness/pull/106))
+
+---
+
 ## [0.13.0] - 2026-11-29
 
 ### Features

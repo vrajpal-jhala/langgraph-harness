@@ -40,6 +40,7 @@ import {
   commentCriticMiddleware,
   draftIntegrityMiddleware,
   dynamicDiffToolsMiddleware,
+  stepBudgetNudgeMiddleware,
   threadPermissionsMiddleware,
 } from './middlewares/index.js';
 import {
@@ -292,11 +293,12 @@ function buildAgent(
   }
 
   const llm = buildChatModel(modelConfig, reasoning);
-  // Order is load-bearing per hook (wrapModelCall/wrapToolCall nest independently, earlier = outer). modelRetryMiddleware is first/outermost so it retries the whole per-turn model call — including trailingQuestionGuardMiddleware's, noToolCallGuardMiddleware's, and duplicateCallGuardMiddleware's own corrective rewrites — on malformed-output failures; it doesn't define wrapToolCall, so this is free to change without touching the constraint below. toolOutputCapMiddleware sits outermost of the wrapToolCall group (right after modelRetryMiddleware) so it truncates last, after duplicateCallGuardMiddleware/draftIntegrityMiddleware/commentCriticMiddleware have already inspected/parsed the real, untruncated result — it only needs to bound whatever ultimately lands in state.messages, not what those middlewares see. duplicateCallGuardMiddleware must precede commentCriticMiddleware (wrapToolCall — commentCritic's draft-note parsing assumes a real, non-duplicate result). draftIntegrityMiddleware must also precede commentCriticMiddleware — for create_draft_note it needs to reject an invalid position before commentCritic ever tracks the draft, and for bulk_publish_draft_notes/publish_draft_note it needs to wrap around commentCritic's own screening+publish handling to verify the fully-composed result, not an intermediate one. contextUsageMiddleware must stay innermost to capture every actual model invocation. noToolCallGuardMiddleware and trailingQuestionGuardMiddleware have no ordering constraint of their own beyond sitting before contextUsageMiddleware. llmBackendLimiterMiddleware is innermost so its per-backend permit is held only for the model call itself — not through contextUsageMiddleware's tokenization, and never across another middleware's own limited LLM call, which would deadlock. The dynamicSystemPromptMiddleware below must precede todoListMiddleware — both concat onto the same shared systemMessage in call order, and sglang's chat template 400s on more than one leading system message, so our prompt has to land first with todoListMiddleware's write_todos instructions appended after, merging into one.
+  // Order is load-bearing per hook (wrapModelCall/wrapToolCall nest independently, earlier = outer). modelRetryMiddleware is first/outermost so it retries the whole per-turn model call — including trailingQuestionGuardMiddleware's, noToolCallGuardMiddleware's, and duplicateCallGuardMiddleware's own corrective rewrites — on malformed-output failures; it doesn't define wrapToolCall, so this is free to change without touching the constraint below. stepBudgetNudgeMiddleware sits right inside it, so every inner middleware's own rewrite of the model call carries its wrap-up message too. toolOutputCapMiddleware sits outermost of the wrapToolCall group (right after modelRetryMiddleware) so it truncates last, after duplicateCallGuardMiddleware/draftIntegrityMiddleware/commentCriticMiddleware have already inspected/parsed the real, untruncated result — it only needs to bound whatever ultimately lands in state.messages, not what those middlewares see. duplicateCallGuardMiddleware must precede commentCriticMiddleware (wrapToolCall — commentCritic's draft-note parsing assumes a real, non-duplicate result). draftIntegrityMiddleware must also precede commentCriticMiddleware — for create_draft_note it needs to reject an invalid position before commentCritic ever tracks the draft, and for bulk_publish_draft_notes/publish_draft_note it needs to wrap around commentCritic's own screening+publish handling to verify the fully-composed result, not an intermediate one. contextUsageMiddleware must stay innermost to capture every actual model invocation. noToolCallGuardMiddleware and trailingQuestionGuardMiddleware have no ordering constraint of their own beyond sitting before contextUsageMiddleware. llmBackendLimiterMiddleware is innermost so its per-backend permit is held only for the model call itself — not through contextUsageMiddleware's tokenization, and never across another middleware's own limited LLM call, which would deadlock. The dynamicSystemPromptMiddleware below must precede todoListMiddleware — both concat onto the same shared systemMessage in call order, and sglang's chat template 400s on more than one leading system message, so our prompt has to land first with todoListMiddleware's write_todos instructions appended after, merging into one.
   // summarizeContextMiddleware and contextUsageMiddleware tokenize the same messages with the same tokenizer — one cache serves both instead of each encoding every message a second time.
   const messageTokenCache = new WeakMap<BaseMessage, number>();
   const middleware = [
     modelRetryMiddleware({ maxRetries: 3 }),
+    stepBudgetNudgeMiddleware(),
     toolOutputCapMiddleware(),
     dynamicDiffToolsMiddleware(tools.getDiffToolNames(host.provider)),
     dynamicSystemPromptMiddleware<MrReviewToolContext>(
@@ -308,8 +310,8 @@ function buildAgent(
     }),
     writeTargetGuardMiddleware(new Set(tools.getWriteNames(host.provider))),
     extractProjectMemoryMiddleware({
-      llm,
-      provider: modelConfig.provider,
+      modelConfig,
+      reasoning,
       curationGuidance: MEMORY_CURATION_GUIDANCE,
       phrasingGuidance: MEMORY_PHRASING_GUIDANCE,
       reflectPrompt: MEMORY_REFLECT_PROMPT,
@@ -345,11 +347,9 @@ function buildAgent(
   ];
 
   return createAgent({
-    model: buildChatModel(
-      modelConfig,
-      reasoning,
-      config.generation.agentPresencePenalty,
-    ),
+    model: buildChatModel(modelConfig, reasoning, {
+      presencePenalty: config.generation.agentPresencePenalty,
+    }),
     tools: tools.getAll(host.provider),
     middleware,
     contextSchema: mrReviewToolContextSchema,
@@ -434,7 +434,7 @@ export const agent = {
     const response = await mrReviewAgent.invoke(
       { messages: updatedMessages },
       {
-        recursionLimit: 400,
+        recursionLimit: config.mrReview.recursionLimit,
         signal,
         configurable: {
           toolCallCounts,
@@ -447,6 +447,7 @@ export const agent = {
           memoryReflectNudged,
           noToolCallNudged,
           trailingQuestionNudged,
+          stepBudget: { nudged: false },
           host,
           repoKey,
           projectPath,

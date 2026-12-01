@@ -102,7 +102,10 @@ const sandboxedResolveNudges = [
 ];
 
 const NUDGE_MIDDLEWARES: Record<RunKind, { key: string; label: string }[]> = {
-  [RunKind.MrReview]: commonNudges,
+  [RunKind.MrReview]: [
+    ...commonNudges,
+    { key: 'StepBudgetNudge', label: 'Step budget nudge' },
+  ],
   [RunKind.Chat]: [{ key: 'HumanApproval', label: 'Human approval' }],
   [RunKind.WorkItemResolve]: sandboxedResolveNudges,
   [RunKind.TaskResolve]: sandboxedResolveNudges,
@@ -508,6 +511,11 @@ const AnalyticsPage = () => {
                               ]
                             : []),
                           {
+                            name: 'stepLimit',
+                            label: 'Step limit',
+                            color: 'yellow.6',
+                          },
+                          {
                             name: 'cancelled',
                             label: 'Cancelled',
                             color: 'gray.6',
@@ -583,11 +591,17 @@ const AnalyticsPage = () => {
                       {kind !== RunKind.Chat && (
                         <Stat
                           label="Guard-aborted (loop)"
-                          tooltip="Run was stopped after the same tool call repeated with unchanged arguments too many times in a row — a guardrail against the model getting stuck in a loop."
+                          tooltip="Run was stopped after the same tool call repeated with unchanged arguments too many times in a row, or the same write tool failed 10 times in a row with any arguments — a guardrail against the model getting stuck in a loop."
                           value={overview.errorKinds.guardAbort}
                           c={overview.errorKinds.guardAbort ? 'red' : undefined}
                         />
                       )}
+                      <Stat
+                        label="Step limit"
+                        tooltip="Run used up its step budget (the agent's maximum number of model and tool turns) before finishing. Counted from 4.1.2 on; earlier step-limit failures are counted as model errors."
+                        value={overview.errorKinds.stepLimit}
+                        c={overview.errorKinds.stepLimit ? 'red' : undefined}
+                      />
                       <Stat
                         label="Cancelled"
                         tooltip="Stopped on purpose — someone pressed Stop, or the merge request was merged or closed (the issue closed or unassigned, for work items). Not counted in the success rate."

@@ -93,9 +93,10 @@ export async function retryWithBackoff<T>(
   options: {
     maxRetries: number;
     onAttemptFailed?: (attempt: number, error: unknown) => void;
+    signal?: AbortSignal;
   },
 ): Promise<{ result: T; attempt: number }> {
-  const { maxRetries, onAttemptFailed } = options;
+  const { maxRetries, onAttemptFailed, signal } = options;
   const INITIAL_RETRY_DELAY_MS = 1000;
   const RETRY_BACKOFF_FACTOR = 2;
   const MAX_RETRY_DELAY_MS = 60_000;
@@ -105,6 +106,9 @@ export async function retryWithBackoff<T>(
       return { result: await fn(), attempt };
     } catch (error) {
       onAttemptFailed?.(attempt, error);
+
+      // Checked on the signal, not the error: a per-call timeout also throws a TimeoutError, and that one is worth retrying.
+      if (signal?.aborted) throw error;
 
       if (attempt === maxRetries) {
         // Only escapes here after exhausting every retry — lets a caller with no resolved value read that off the error instead.

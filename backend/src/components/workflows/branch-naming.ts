@@ -28,6 +28,8 @@ const ClassificationSchema = z.object({
 });
 
 const MAX_CLASSIFY_RETRIES = 2;
+// Only a title and description go in, so a healthy call is quick.
+const CLASSIFY_TIMEOUT_MS = 60_000;
 
 const CLASSIFY_PROMPT =
   `Classify a unit of work into a Conventional-Commits-style branch type and a ` +
@@ -94,10 +96,13 @@ export async function* classifyBranch(params: {
           modelConfig.provider,
           undefined,
           () =>
-            classifier.invoke([
-              ['system', CLASSIFY_PROMPT],
-              ['human', JSON.stringify({ title, description, labelHint })],
-            ]),
+            classifier.invoke(
+              [
+                ['system', CLASSIFY_PROMPT],
+                ['human', JSON.stringify({ title, description, labelHint })],
+              ],
+              { timeout: CLASSIFY_TIMEOUT_MS },
+            ),
         );
 
         if (!parsed) {

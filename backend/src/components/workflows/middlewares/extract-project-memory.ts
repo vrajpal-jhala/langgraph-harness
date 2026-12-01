@@ -1,11 +1,10 @@
-import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { HumanMessage } from '@langchain/core/messages';
+import { type AIMessage, HumanMessage } from '@langchain/core/messages';
 import { createMiddleware } from 'langchain';
 import { z } from 'zod';
 
 import {
   type ExtractProjectMemoryEndEvent,
-  type LLMProvider,
+  type LLM,
   MEMORY_CATEGORIES,
   type MemoryCandidate,
   type MemoryCategory,
@@ -21,10 +20,15 @@ import {
 import { withBackendLimit } from '#components/workflows/middlewares/llm-backend-limiter.js';
 
 import { retryWithBackoff, wasTruncatedByLength } from '#utils/helpers.js';
+import { buildChatModel } from '#utils/llm.js';
 import { logger } from '#utils/logger.js';
 
 // Bypasses modelRetryMiddleware (this is the curator's own internal LLM call, not the main agent's), so it needs its own retry protection.
 const MAX_CURATOR_RETRIES = 2;
+// Healthy calls finish in under 40s; a hung one otherwise holds the run until its 10-minute limit.
+const CURATOR_TIMEOUT_MS = 90_000;
+// The largest healthy output seen is about 3k tokens (22 decisions); a repetition loop would otherwise run until the timeout.
+const CURATOR_MAX_TOKENS = 8192;
 
 function buildCurationPrompt(
   curationGuidance: string,
@@ -138,14 +142,14 @@ type MemoryRuntime = {
 
 // One curation call per run, across every category flagged — catches cross-category duplicates that per-category calls would miss.
 export function extractProjectMemoryMiddleware({
-  llm,
-  provider,
+  modelConfig,
+  reasoning,
   curationGuidance,
   phrasingGuidance,
   reflectPrompt,
 }: {
-  llm: BaseChatModel;
-  provider: LLMProvider;
+  modelConfig: LLM;
+  reasoning: boolean;
   curationGuidance: string;
   phrasingGuidance: string;
   reflectPrompt: string;
@@ -156,7 +160,9 @@ export function extractProjectMemoryMiddleware({
   );
 
   // Default structured-output method is silently ignored by Ollama models — force tool-calling.
-  const curator = llm.withStructuredOutput(
+  const curator = buildChatModel(modelConfig, reasoning, {
+    maxTokens: CURATOR_MAX_TOKENS,
+  }).withStructuredOutput(
     z.object({
       decisions: z.array(DecisionSchema),
     }),
@@ -380,17 +386,34 @@ export function extractProjectMemoryMiddleware({
       try {
         const { result, attempt } = await retryWithBackoff(
           async () => {
-            const { parsed } = await withBackendLimit(provider, runtime, () =>
-              curator.invoke(
-                [
-                  ['system', curationPrompt],
-                  ['human', buildCurationInput(existing, candidates)],
-                ],
-                // Tags this call so index.ts's message stream filter can exclude it — it's
-                // an internal curation call, not a turn the user should see as a chat bubble.
-                { metadata: { lc_source: 'extract_project_memory' } },
-              ),
+            const { raw, parsed } = await withBackendLimit(
+              modelConfig.provider,
+              runtime,
+              () =>
+                curator.invoke(
+                  [
+                    ['system', curationPrompt],
+                    ['human', buildCurationInput(existing, candidates)],
+                  ],
+                  // Tags this call so index.ts's message stream filter can exclude it — it's
+                  // an internal curation call, not a turn the user should see as a chat bubble.
+                  {
+                    metadata: { lc_source: 'extract_project_memory' },
+                    timeout: CURATOR_TIMEOUT_MS,
+                  },
+                ),
             );
+
+            // Tells a repetition loop apart from a stall, which surfaces as a timeout instead.
+            if (wasTruncatedByLength(raw as AIMessage)) {
+              logger.warn(
+                {
+                  categories: touchedCategories,
+                  maxTokens: CURATOR_MAX_TOKENS,
+                },
+                'extract project memory curator hit its max tokens',
+              );
+            }
 
             // includeRaw swaps a parse failure from a thrown error for a silent
             // `parsed: null` fallback — re-throw so retryWithBackoff treats it as
@@ -414,8 +437,9 @@ export function extractProjectMemoryMiddleware({
           },
           {
             maxRetries: MAX_CURATOR_RETRIES,
+            signal: runtime.signal,
             onAttemptFailed: (attempt, err) => {
-              if (!isExpectedCuratorError(err)) {
+              if (!isExpectedCuratorError(err) && !runtime.signal?.aborted) {
                 logger.error(
                   { err, categories: touchedCategories, attempt },
                   'extract project memory curation attempt failed',
@@ -432,7 +456,7 @@ export function extractProjectMemoryMiddleware({
         retries = MAX_CURATOR_RETRIES;
         // Apply whatever the last attempt parsed (may be short) rather than losing valid adds; empty only if nothing ever parsed. A short array is surfaced via missedCandidates below, not error.
         decisions = lastParsed;
-        if (!isExpectedCuratorError(err)) {
+        if (!isExpectedCuratorError(err) && !runtime.signal?.aborted) {
           logger.error(
             { err, categories: touchedCategories, applied: decisions.length },
             'extract project memory failed after retries — applying last partial',

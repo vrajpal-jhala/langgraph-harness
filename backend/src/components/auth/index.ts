@@ -102,11 +102,13 @@ export const auth = betterAuth({
   },
   plugins: [
     customSession(async ({ user }) => {
-      const { gitlabUsername = '', githubUsername = '' } =
-        user as typeof user & {
-          gitlabUsername?: string;
-          githubUsername?: string;
-        };
+      const usernames = user as typeof user & {
+        gitlabUsername?: string | null;
+        githubUsername?: string | null;
+      };
+      // An unlinked provider's column is NULL, which a destructuring default doesn't catch.
+      const gitlabUsername = usernames.gitlabUsername ?? '';
+      const githubUsername = usernames.githubUsername ?? '';
       // better-auth saves each provider's user ID as text when the user signs in; MR/PR webhooks send the same ID as a number.
       const { rows } = await pool.query<{
         providerId: string;

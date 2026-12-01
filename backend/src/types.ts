@@ -660,7 +660,8 @@ export type CorrectiveNudgeStartEvent = {
       | 'NoToolCallGuard'
       | 'DiscussionCheckGuard'
       | 'WriteTargetGuard'
-      | 'HumanApproval';
+      | 'HumanApproval'
+      | 'StepBudgetNudge';
     prompt: string;
     timestamp: number;
     subagentId?: string;
@@ -1020,7 +1021,8 @@ export type ErrorKind =
   | 'cancelled'
   | 'modelError'
   | 'serverRestart'
-  | 'generationLoop';
+  | 'generationLoop'
+  | 'stepLimit';
 
 export type NudgeStats = Record<
   string,

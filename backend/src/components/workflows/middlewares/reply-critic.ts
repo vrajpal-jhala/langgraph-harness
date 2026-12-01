@@ -15,6 +15,8 @@ import type { SandboxAgentRuntime } from '#components/workflows/state.js';
 import { messageContent, retryWithBackoff } from '#utils/helpers.js';
 
 const MAX_CRITIC_RETRIES = 2;
+// Same verdict-call shape as comment-critic, whose healthy calls finish within 15s.
+const CRITIC_TIMEOUT_MS = 60_000;
 
 const VerdictSchema = z.object({
   drop: z
@@ -83,7 +85,10 @@ export function replyCriticMiddleware({
                     ['human', body],
                   ],
                   // Tags this call so index.ts's message stream filter excludes it — an internal verdict call, not a user-facing turn.
-                  { metadata: { lc_source: 'reply_critic' } },
+                  {
+                    metadata: { lc_source: 'reply_critic' },
+                    timeout: CRITIC_TIMEOUT_MS,
+                  },
                 ),
             );
 
@@ -98,6 +103,7 @@ export function replyCriticMiddleware({
           },
           {
             maxRetries: MAX_CRITIC_RETRIES,
+            signal: request.runtime.signal,
             onAttemptFailed: (failedAttempt, err) => {
               const msg = err instanceof Error ? err.message : String(err);
               attemptErrors.push(`attempt ${failedAttempt}: ${msg}`);
