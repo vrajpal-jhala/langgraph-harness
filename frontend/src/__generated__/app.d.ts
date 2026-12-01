@@ -2365,6 +2365,7 @@ export declare const app: Elysia<"", {
 								modelError: number;
 								serverRestart: number;
 								generationLoop: number;
+								stepLimit: number;
 							};
 							avgDurationMs: number | null;
 							medianDurationMs: number | null;
@@ -2485,6 +2486,7 @@ export declare const app: Elysia<"", {
 							modelError: number;
 							serverRestart: number;
 							generationLoop: number;
+							stepLimit: number;
 						}[];
 						422: {
 							type: "validation";

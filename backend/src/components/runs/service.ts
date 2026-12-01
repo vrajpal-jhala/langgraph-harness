@@ -1,3 +1,5 @@
+import { GraphRecursionError } from '@langchain/langgraph';
+
 import type {
   ErrorKind,
   MessageEvent,
@@ -501,6 +503,7 @@ async function execute<TInput, TSecrets>(
         controller.signal.aborted &&
         (controller.signal.reason as DOMException)?.name === 'CancelError';
       const isRunAborted = err instanceof RunAbortedError;
+      const stepLimit = err instanceof GraphRecursionError;
       const isAbort =
         timedOut ||
         cancelled ||
@@ -534,10 +537,12 @@ async function execute<TInput, TSecrets>(
             ? 'generationLoop'
             : isRunAborted
               ? 'guardAbort'
-              : // Only abortAll() aborts the controller with anything else.
-                isAbort && controller.signal.aborted
-                ? 'serverRestart'
-                : 'modelError';
+              : stepLimit
+                ? 'stepLimit'
+                : // Only abortAll() aborts the controller with anything else.
+                  isAbort && controller.signal.aborted
+                  ? 'serverRestart'
+                  : 'modelError';
       recordRunSummary(
         runId,
         runningRun?.started_at,

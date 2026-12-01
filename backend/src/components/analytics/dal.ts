@@ -69,6 +69,10 @@ export const analyticsDal = {
           .countAll<string>()
           .filterWhere('run_summaries.error_kind', '=', 'generationLoop')
           .as('generationLoops'),
+        eb.fn
+          .countAll<string>()
+          .filterWhere('run_summaries.error_kind', '=', 'stepLimit')
+          .as('stepLimits'),
         eb.fn.avg<string>('duration_ms').as('avgDurationMs'),
         sql<string>`percentile_cont(0.5) within group (order by duration_ms)`.as(
           'medianDurationMs',
@@ -179,6 +183,7 @@ export const analyticsDal = {
         modelError: Number(scalars.modelErrors),
         serverRestart: Number(scalars.serverRestarts),
         generationLoop: Number(scalars.generationLoops),
+        stepLimit: Number(scalars.stepLimits),
       },
       avgDurationMs: num(scalars.avgDurationMs),
       medianDurationMs: num(scalars.medianDurationMs),
@@ -331,6 +336,10 @@ export const analyticsDal = {
           .countAll<string>()
           .filterWhere('run_summaries.error_kind', '=', 'generationLoop')
           .as('generationLoops'),
+        eb.fn
+          .countAll<string>()
+          .filterWhere('run_summaries.error_kind', '=', 'stepLimit')
+          .as('stepLimits'),
       ])
       .groupBy(dayExpr)
       .orderBy(dayExpr, 'asc')
@@ -352,6 +361,7 @@ export const analyticsDal = {
         modelError: Number(row.modelErrors),
         serverRestart: Number(row.serverRestarts),
         generationLoop: Number(row.generationLoops),
+        stepLimit: Number(row.stepLimits),
       };
     });
   },
