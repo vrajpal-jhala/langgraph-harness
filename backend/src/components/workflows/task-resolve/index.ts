@@ -308,6 +308,7 @@ export const taskResolveWorkflow: Workflow<TaskResolveRunInput> = {
         };
         try {
           sandbox = await createSandbox({
+            repoKey: repo,
             image,
             volumes: [
               {
