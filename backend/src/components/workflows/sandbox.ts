@@ -82,11 +82,14 @@ export async function createSandbox({
     env: Object.fromEntries(
       credentials.map((c) => [c.env, CREDENTIAL_PLACEHOLDER]),
     ),
-    ...(egressAllow.length && {
-      networkPolicy: {
-        defaultAction: 'deny',
-        egress: allowedHosts.map((target) => ({ action: 'allow', target })),
-      },
+    // credentialProxy is rejected without a networkPolicy, so credentials alone get an allow-all one.
+    ...((egressAllow.length || credentials.length) && {
+      networkPolicy: egressAllow.length
+        ? {
+            defaultAction: 'deny',
+            egress: allowedHosts.map((target) => ({ action: 'allow', target })),
+          }
+        : { defaultAction: 'allow', egress: [] },
     }),
     ...(credentials.length && { credentialProxy: { enabled: true } }),
     signal,
