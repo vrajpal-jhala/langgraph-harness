@@ -1066,6 +1066,7 @@ const RunTimeline = ({
                   ExtractProjectMemory: 'Memory reflection',
                   HumanApproval: 'Split approval',
                   StepBudgetNudge: 'Step budget running out',
+                  MemorySearchNudge: 'Memories not searched',
                 }[event.data.middleware];
                 const label = `Corrective nudge (${nudgeReason})`;
 

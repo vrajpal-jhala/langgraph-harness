@@ -695,7 +695,7 @@ type CorrectiveNudgeStartEvent = {
 	event: "corrective_nudge_start";
 	data: {
 		id: string;
-		middleware: "DuplicateCallGuard" | "ExtractProjectMemory" | "TrailingQuestionGuard" | "NoToolCallGuard" | "DiscussionCheckGuard" | "WriteTargetGuard" | "HumanApproval" | "StepBudgetNudge";
+		middleware: "DuplicateCallGuard" | "ExtractProjectMemory" | "TrailingQuestionGuard" | "NoToolCallGuard" | "DiscussionCheckGuard" | "WriteTargetGuard" | "HumanApproval" | "StepBudgetNudge" | "MemorySearchNudge";
 		prompt: string;
 		timestamp: number;
 		subagentId?: string;

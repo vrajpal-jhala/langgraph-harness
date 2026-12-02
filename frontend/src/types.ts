@@ -696,7 +696,8 @@ export type WorkflowEvent =
           | 'DiscussionCheckGuard'
           | 'WriteTargetGuard'
           | 'HumanApproval'
-          | 'StepBudgetNudge';
+          | 'StepBudgetNudge'
+          | 'MemorySearchNudge';
         prompt: string;
         timestamp: number;
         subagentId?: string;
