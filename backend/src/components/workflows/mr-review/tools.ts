@@ -218,16 +218,24 @@ async function diffRange(
   input: { base?: string },
   signal?: AbortSignal,
 ) {
-  const base =
-    input.base ??
-    (await gitService.mergeBase(
-      config.worktreePath,
-      config.sourceBranch,
-      config.targetBranch,
-      signal,
-    ));
+  const path = config.worktreePath;
+  const head = config.sourceBranch;
+  const mergeBase = await gitService.mergeBase(
+    path,
+    head,
+    config.targetBranch,
+    signal,
+  );
+  if (!input.base) return { path, base: mergeBase, head };
 
-  return { path: config.worktreePath, base, head: config.sourceBranch };
+  // A prior version's sha also spans target-branch merges since then, so keep only the files this MR itself changes.
+  const mrPaths = await gitService.changedFilePaths(
+    path,
+    mergeBase,
+    head,
+    signal,
+  );
+  return { path, base: input.base, head, mrPaths };
 }
 
 const diffRangeSchema = z.object({
@@ -235,20 +243,26 @@ const diffRangeSchema = z.object({
     .string()
     .optional()
     .describe(
-      "Optional sha to diff from instead of the merge-base — e.g. a prior version's head_commit_sha (list_merge_request_versions) to scope the diff to what changed since that round.",
+      "Optional sha to diff from instead of the merge-base — e.g. a prior version's head_commit_sha (list_merge_request_versions) to scope the diff to what changed since that round. Files the target branch brought in through merges are left out.",
     ),
 });
 
 const gitChangedFiles = tool(
   async (input, runtime: GitToolRuntime) => {
     try {
-      const { path, base, head } = await diffRange(
+      const { path, base, head, mrPaths } = await diffRange(
         runtime.configurable as WorkflowConfigurable,
         input,
         runtime.signal,
       );
       return {
-        files: await gitService.changedFiles(path, base, head, runtime.signal),
+        files: await gitService.changedFiles(
+          path,
+          base,
+          head,
+          runtime.signal,
+          mrPaths,
+        ),
       };
     } catch (err) {
       return { error: err instanceof Error ? err.message : String(err) };
@@ -302,12 +316,18 @@ function capDiffByFile(
 const gitDiff = tool(
   async (input, runtime: GitToolRuntime) => {
     try {
-      const { path, base, head } = await diffRange(
+      const { path, base, head, mrPaths } = await diffRange(
         runtime.configurable as WorkflowConfigurable,
         input,
         runtime.signal,
       );
-      const fullDiff = await gitService.diff(path, base, head, runtime.signal);
+      const fullDiff = await gitService.diff(
+        path,
+        base,
+        head,
+        runtime.signal,
+        mrPaths,
+      );
       const { diff, omittedFiles } = capDiffByFile(fullDiff, MAX_DIFF_LINES);
 
       return omittedFiles.length
@@ -331,20 +351,27 @@ const gitDiff = tool(
 const gitFileDiff = tool(
   async (input, runtime: GitToolRuntime) => {
     try {
-      const { path, base, head } = await diffRange(
+      const { path, base, head, mrPaths } = await diffRange(
         runtime.configurable as WorkflowConfigurable,
         input,
         runtime.signal,
       );
-      return {
-        diff: await gitService.fileDiff(
-          path,
-          base,
-          head,
-          input.path,
-          runtime.signal,
-        ),
-      };
+      const diff =
+        mrPaths && !mrPaths.includes(input.path)
+          ? ''
+          : await gitService.fileDiff(
+              path,
+              base,
+              head,
+              input.path,
+              runtime.signal,
+            );
+      return diff
+        ? { diff }
+        : {
+            diff,
+            hint: "This file has no changes in this range. If git_changed_files doesn't list it, this MR doesn't change it — a target-branch merge did — so don't review it or call this again.",
+          };
     } catch (err) {
       return { error: err instanceof Error ? err.message : String(err) };
     }

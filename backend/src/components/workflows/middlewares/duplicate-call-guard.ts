@@ -211,7 +211,8 @@ export function duplicateCallGuardMiddleware({
           errors?.clear();
 
         if (ToolMessage.isInstance(liveResult)) {
-          const note = `You have already called \`${request.toolCall.name}\` with these exact arguments ${nudgeCount} time${nudgeCount ? 's' : ''} before. This is a fresh, live result — if it looks unchanged from before, that's a real answer, not a stale one.`;
+          const priorCalls = nudgeCount + 1;
+          const note = `You have already called \`${request.toolCall.name}\` with these exact arguments ${priorCalls} time${priorCalls === 1 ? '' : 's'} before. This is a fresh, live result — if it looks unchanged from before, that's a real answer, not a stale one.`;
           const raw = messageContent(liveResult.content);
           let payload: unknown;
 
