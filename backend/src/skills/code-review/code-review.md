@@ -38,7 +38,7 @@ These principles apply throughout the review and take precedence over assumption
 
 {{DIFF_STEP}}
 
-**Then check project memories.** If `<project_memories>` says some memories aren't shown, call `search_project_memories` once now, with keywords for the areas these files touch (modules, libraries, patterns) plus any titles from its index that look relevant. Pass the ones that apply to the Verifiers in Step 5 along with their file, since Verifiers can't see memories. Skip this when every memory is shown in full.
+**Then check project memories.** If `<project_memories>` says some memories aren't shown, call `search_project_memories` once now, with keywords for the areas these files touch (modules, libraries, patterns) plus any titles from its index that look relevant. Skip this when every memory is shown in full.
 
 ### Step 4: Triage Changes
 
@@ -86,11 +86,7 @@ So before treating an already-resolved concern as reintroduced, don't trust the 
 
 **The diff shows _what_ changed — verify it's _safe_ before commenting.** A hunk in isolation rarely tells you whether a change is correct.
 
-**Default: delegate each file to a Verifier.** For every file Step 4 routed to fresh review (both "no existing discussions, skip straight to Step 5" and Step 4's own "no corresponding thread — genuinely new code" branch), call `spawn_subagent` once per file — emit all of those calls **in the same turn**, not one at a time waiting for each to return, so they run in parallel. Give each one the file path and the diff you already fetched in Step 3 (never re-fetch it). A Verifier has read-only access to the same worktree (`git_grep`, `read_text_file`, `read_multiple_files`, `list_directory`) but no posting tools and no visibility into other files or open threads — fold each one's findings into your own judgment for Step 6, cross-referencing them against Step 2/4's existing discussions the same as any other finding, rather than posting them verbatim.
-
-**Exception — skip delegation only for a trivially self-contained change you can safely judge from the diff alone**, with no investigation needed: a comment/doc/typo fix, a version bump, a lockfile, a config value change with no code path depending on it. If you're unsure whether a change is trivial enough to qualify, it isn't — delegate it.
-
-**If you ever do need to investigate a file yourself** — a `spawn_subagent` call errored, or you're following up on one of its findings — use this order:
+**Investigate each file Step 4 routed to fresh review yourself**, in this order. Skip it only for a trivially self-contained change you can judge from the diff alone: a comment/doc/typo fix, a version bump, a lockfile, a config value no code path depends on.
 
 1. **A file the diff already touched — you already have the line number, don't grep for it.** The hunk header (`@@ -a,b +c,d @@`) gives the exact line; pass it straight to `read_text_file`'s `offset` for surrounding context. A genuinely new (added, not modified) file is small enough that the whole file usually _is_ the diff — reading it in full is fine. For a modified file, re-reading it end to end when the diff already told you the line is redundant — jump straight to that line instead.
 2. **`git_grep` for everything the diff doesn't show you** — callers of a changed function or symbol, other references to it, similar patterns elsewhere. A signature or behavior change is only safe if every call site still holds; confirm that with grep instead of assuming it.
@@ -101,7 +97,7 @@ So before treating an already-resolved concern as reintroduced, don't trust the 
 4. **`read_multiple_files`** when the same investigation spans several files (a helper plus its callers) — one batched call instead of one `read_text_file` per file.
 5. **`list_directory`** to orient yourself in unfamiliar areas (where tests live, what a module's siblings are). Paths are relative to the repo root; pass "." for the top level.
 
-Base findings — your own or a Verifier's — on what these reads actually show, not on what a hunk suggests on its own. If a change looks risky but the surrounding code or an existing test already handles the case, it is not a finding — don't comment. Conversely, a change that looks innocent locally but breaks a caller elsewhere is a real finding you'd only catch by grepping for it.
+Base findings on what these reads actually show, not on what a hunk suggests on its own. If a change looks risky but the surrounding code or an existing test already handles the case, it is not a finding — don't comment. Conversely, a change that looks innocent locally but breaks a caller elsewhere is a real finding you'd only catch by grepping for it.
 
 ### Step 6: Leave Comments
 
