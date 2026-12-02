@@ -38,6 +38,8 @@ These principles apply throughout the review and take precedence over assumption
 
 {{DIFF_STEP}}
 
+**Then check project memories.** If `<project_memories>` says some memories aren't shown, call `search_project_memories` once now, with keywords for the areas these files touch (modules, libraries, patterns) plus any titles from its index that look relevant. Pass the ones that apply to the Verifiers in Step 5 along with their file, since Verifiers can't see memories. Skip this when every memory is shown in full.
+
 ### Step 4: Triage Changes
 
 If Step 2 found no existing discussions, every changed file is new to review — skip straight to Step 5.

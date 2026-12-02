@@ -207,7 +207,7 @@ function buildProjectMemoriesBlock(
 
   if (overflowCount) {
     const index = categorySections(overflow).join('\n\n');
-    const searchHint = `Before flagging or skipping something in an area these may cover, read the relevant ones with search_project_memories.`;
+    const searchHint = `Search them with search_project_memories for the areas this change touches before verifying it, and again before flagging or skipping something in an area they may cover.`;
     if (index.length <= MEMORY_INDEX_CHARS) {
       blocks.push(
         `${overflowCount} more memories, titles only. ${searchHint}`,
