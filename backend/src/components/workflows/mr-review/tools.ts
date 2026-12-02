@@ -228,14 +228,35 @@ async function diffRange(
   );
   if (!input.base) return { path, base: mergeBase, head };
 
-  // A prior version's sha also spans target-branch merges since then, so keep only the files this MR itself changes.
-  const mrPaths = await gitService.changedFilePaths(
+  // Diffing from the old head would also show what target-branch merges brought in, so compare the MR's own patch then and now instead.
+  const oldMergeBase = await gitService.mergeBase(
     path,
-    mergeBase,
-    head,
+    input.base,
+    config.targetBranch,
     signal,
   );
-  return { path, base: input.base, head, mrPaths };
+  const [then, now] = await Promise.all([
+    gitService.diff(path, oldMergeBase, input.base, signal),
+    gitService.diff(path, mergeBase, head, signal),
+  ]);
+  const before = patchesByFile(then);
+  const mrPaths = [...patchesByFile(now)]
+    .filter(([file, patch]) => before.get(file) !== patch)
+    .map(([file]) => file);
+  return { path, base: mergeBase, head, mrPaths };
+}
+
+// Keyed by new path; index lines and hunk line numbers are dropped so a target-branch edit elsewhere in the file doesn't count as a change.
+function patchesByFile(diff: string): Map<string, string> {
+  return new Map(
+    diff
+      .split(/(?=^diff --git )/m)
+      .filter(Boolean)
+      .map((fileDiff) => [
+        fileDiff.match(/^diff --git a\/.+ b\/(.+)$/m)?.[1] ?? '',
+        fileDiff.replace(/^index .*\n/m, '').replace(/^@@ [^@]* @@/gm, '@@'),
+      ]),
+  );
 }
 
 const diffRangeSchema = z.object({
@@ -243,7 +264,7 @@ const diffRangeSchema = z.object({
     .string()
     .optional()
     .describe(
-      "Optional sha to diff from instead of the merge-base — e.g. a prior version's head_commit_sha (list_merge_request_versions) to scope the diff to what changed since that round. Files the target branch brought in through merges are left out.",
+      "Optional prior version's head_commit_sha (list_merge_request_versions) to scope the result to what changed since that round: only files whose change in this MR differs from that version, each with its full current patch. Target-branch merges since then are left out.",
     ),
 });
 
@@ -370,7 +391,7 @@ const gitFileDiff = tool(
         ? { diff }
         : {
             diff,
-            hint: "This file has no changes in this range. If git_changed_files doesn't list it, this MR doesn't change it — a target-branch merge did — so don't review it or call this again.",
+            hint: "No changes to review for this file: either this MR doesn't change it (a target-branch merge did), or with base set, its change is the same as in that version. Don't call this again.",
           };
     } catch (err) {
       return { error: err instanceof Error ? err.message : String(err) };

@@ -339,6 +339,8 @@ export const gitService = {
   ) => {
     assertSafeRefArg(base, 'base');
     assertSafeRefArg(head, 'head');
+    // An empty pathspec would mean the whole tree.
+    if (paths?.length === 0) return '';
 
     const { stdout } = await git(
       ['diff', `${base}...${head}`, ...(paths ? ['--', ...paths] : [])],
@@ -358,6 +360,7 @@ export const gitService = {
   ) => {
     assertSafeRefArg(base, 'base');
     assertSafeRefArg(head, 'head');
+    if (paths?.length === 0) return [];
 
     const { stdout } = await git(
       [
