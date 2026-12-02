@@ -23,6 +23,9 @@ const githubReviewReply = mcpToolName(
   'add_reply_to_pull_request_comment',
 );
 
+const basicAuthHeader = (user: string, token: string) =>
+  `Authorization: Basic ${Buffer.from(`${user}:${token}`).toString('base64')}`;
+
 export const gitHosts: Record<GitProvider, GitHost> = {
   [GitProvider.GitLab]: {
     provider: GitProvider.GitLab,
@@ -33,7 +36,8 @@ export const gitHosts: Record<GitProvider, GitHost> = {
     // Bare path, as before GitHub support, so existing repo state stays valid.
     repoKey: (projectPath) => projectPath,
     remoteUrl: (projectPath) =>
-      `https://oauth2:${config.gitlab.pat}@${new URL(config.gitlab.apiUrl).host}/${projectPath}.git`,
+      `https://${new URL(config.gitlab.apiUrl).host}/${projectPath}.git`,
+    gitAuthHeader: basicAuthHeader('oauth2', config.gitlab.pat),
     repoUrl: (projectPath) =>
       `${new URL(config.gitlab.apiUrl).origin}/${projectPath}`,
     resolveRepo: gitlab.resolveProject,
@@ -105,7 +109,8 @@ export const gitHosts: Record<GitProvider, GitHost> = {
     webHost: new URL(config.github.webUrl).host,
     repoKey: (projectPath) => `${GITHUB_REPO_KEY_PREFIX}${projectPath}`,
     remoteUrl: (projectPath) =>
-      `https://x-access-token:${config.github.pat}@${new URL(config.github.webUrl).host}/${projectPath}.git`,
+      `https://${new URL(config.github.webUrl).host}/${projectPath}.git`,
+    gitAuthHeader: basicAuthHeader('x-access-token', config.github.pat),
     repoUrl: (projectPath) => `${config.github.webUrl}/${projectPath}`,
     resolveRepo: github.resolveRepo,
     // GitHub only recognises the marker alone on its line — a title after it turns the whole block into a plain quote.

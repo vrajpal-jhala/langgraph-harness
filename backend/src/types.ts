@@ -435,6 +435,7 @@ export type GitHost = {
   webHost: string;
   repoKey: (projectPath: string) => string;
   remoteUrl: (projectPath: string) => string;
+  gitAuthHeader: string;
   repoUrl: (projectPath: string) => string;
   resolveRepo: (
     urlPath: string,

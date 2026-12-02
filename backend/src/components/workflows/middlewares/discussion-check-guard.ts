@@ -13,6 +13,18 @@ import {
   wasTruncatedByLength,
 } from '#utils/helpers.js';
 
+// A task-resolve run with no code change request yet has neither an issue nor a request to check.
+function requiredDiscussionCalls(
+  configurable: SandboxAgentRuntime['configurable'],
+) {
+  const discussion = configurable?.host?.discussion;
+  if (configurable?.codeChangeRequestNumber)
+    return discussion?.codeChangeRequestFeedback;
+  return configurable?.workflow === 'work-item-resolve'
+    ? discussion?.issueComments
+    : undefined;
+}
+
 // Backstop for a run that never checks for review/comment feedback before concluding — the system prompt asks for this up front, but a run resumed mid-review can miss a comment that lands after it's already underway, so this checks right before the run's last response instead of only at the start.
 export function discussionCheckGuardMiddleware() {
   return createMiddleware({
@@ -20,10 +32,7 @@ export function discussionCheckGuardMiddleware() {
     wrapToolCall: async (request, handler) => {
       const configurable = (request.runtime as SandboxAgentRuntime)
         .configurable;
-      const discussion = configurable?.host?.discussion;
-      const requiredCalls = configurable?.codeChangeRequestNumber
-        ? discussion?.codeChangeRequestFeedback
-        : discussion?.issueComments;
+      const requiredCalls = requiredDiscussionCalls(configurable);
 
       if (
         requiredCalls?.some((spec) =>
@@ -44,15 +53,15 @@ export function discussionCheckGuardMiddleware() {
 
       const configurable = (request.runtime as SandboxAgentRuntime)
         .configurable;
-      const discussion = configurable?.host?.discussion;
-      if (!discussion || configurable.discussionCheckNudged?.nudged)
+      const requiredCalls = requiredDiscussionCalls(configurable);
+      if (!requiredCalls || configurable?.discussionCheckNudged?.nudged)
         return result;
 
-      const message = configurable.codeChangeRequestNumber
-        ? `Before concluding, call ${describeToolCalls(discussion.codeChangeRequestFeedback)} to check for any feedback that arrived during this run — someone may have commented while you were working. Address anything unaddressed before finishing.`
-        : `Before concluding, call ${describeToolCalls(discussion.issueComments)} to check for any issue comments that arrived during this run before finishing.`;
+      const message = configurable?.codeChangeRequestNumber
+        ? `Before concluding, call ${describeToolCalls(requiredCalls)} to check for any feedback that arrived during this run — someone may have commented while you were working. Address anything unaddressed before finishing.`
+        : `Before concluding, call ${describeToolCalls(requiredCalls)} to check for any issue comments that arrived during this run before finishing.`;
 
-      if (configurable.discussionCheckNudged) {
+      if (configurable?.discussionCheckNudged) {
         configurable.discussionCheckNudged.nudged = true;
       }
 
