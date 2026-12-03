@@ -2,6 +2,17 @@
 
 All notable changes to langgraph-harness are documented here.
 
+## [0.13.4] - 2026-12-03
+
+### Fixes
+
+- **Re-reviews treated code merged in from the target branch as part of the merge request** — to check what changed since its last round, a review diffs from that round's commit, and that range also covers anything merged in from the target branch since. One re-review read a whole feature merged in from `dev` as new merge request code, reviewed it, and told the author the merge request had grown to include it. A review now compares the merge request's own changes then and now, file by file, and only shows the files whose changes differ, even when the target branch has also edited them.
+- **Reviews retried empty file diffs over and over** — an empty diff for a file the merge request doesn't change looked like a glitch, so the review kept asking for it until the repeat guard stepped in. An empty diff now says what it means. The repeat guard's own note also miscounted, telling the review it had called a tool "0 time before" on its first repeat.
+- **Reviews of repositories with many memories rarely looked them up** — once a repository has more memories than fit in the prompt, the rest are listed by title or only counted, and the review was told to search them only "before flagging or skipping something". A review that found nothing to flag never searched, so it never saw past lessons for the code it was reviewing: few reviews on such repositories searched, no more often than on repositories with nothing hidden. The review is now asked to search once it has read the diff, and if it tries to post, approve or finish without having searched, it's stopped and told to search first. This shows up as "Memories not searched" in the run timeline and as a memory search nudge on the Analytics page.
+- **Reviews were told to hand each file to a helper agent they no longer have** — helper agents are turned off, but the review instructions still said to delegate every file to one, with checking the file itself written as the fallback. The instructions now have the review check each file itself.
+
+---
+
 ## [0.13.2] - 2026-12-01
 
 ### Fixes
