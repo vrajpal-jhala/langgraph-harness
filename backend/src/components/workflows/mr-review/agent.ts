@@ -40,6 +40,7 @@ import {
   commentCriticMiddleware,
   draftIntegrityMiddleware,
   dynamicDiffToolsMiddleware,
+  memorySearchNudgeMiddleware,
   stepBudgetNudgeMiddleware,
   threadPermissionsMiddleware,
 } from './middlewares/index.js';
@@ -118,8 +119,9 @@ function buildSystemPrompt(
   host: GitHost,
   repoInstructions?: string,
   projectMemories?: MemoryCategoryEntryMap,
-): string {
+): { systemPrompt: string; hiddenMemories: number } {
   const blocks = [baseSystemPrompt(host)];
+  let hiddenMemories = 0;
 
   if (repoInstructions) {
     // Backstop clamp from the same single config knob.
@@ -141,11 +143,14 @@ function buildSystemPrompt(
   }
 
   if (projectMemories) {
-    const block = buildProjectMemoriesBlock(projectMemories);
-    if (block) blocks.push(block);
+    const memories = buildProjectMemoriesBlock(projectMemories);
+    if (memories) {
+      blocks.push(memories.block);
+      hiddenMemories = memories.hiddenCount;
+    }
   }
 
-  return blocks.join('\n\n');
+  return { systemPrompt: blocks.join('\n\n'), hiddenMemories };
 }
 
 const TRIMMED_HISTORY_NOTE =
@@ -170,7 +175,7 @@ const categorySections = (entries: Map<MemoryCategory, string[]>): string[] =>
 // One budget across all categories, filled in priority order; whatever doesn't fit is listed by title, or only counted once even the titles would bloat.
 function buildProjectMemoriesBlock(
   projectMemories: MemoryCategoryEntryMap,
-): string | undefined {
+): { block: string; hiddenCount: number } | undefined {
   const full = new Map<MemoryCategory, string[]>();
   const overflow = new Map<MemoryCategory, string[]>();
   let remaining = FULL_MEMORIES_CHARS;
@@ -207,7 +212,7 @@ function buildProjectMemoriesBlock(
 
   if (overflowCount) {
     const index = categorySections(overflow).join('\n\n');
-    const searchHint = `Before flagging or skipping something in an area these may cover, read the relevant ones with search_project_memories.`;
+    const searchHint = `Search them with search_project_memories for the areas this change touches before verifying it, and again before flagging or skipping something in an area they may cover.`;
     if (index.length <= MEMORY_INDEX_CHARS) {
       blocks.push(
         `${overflowCount} more memories, titles only. ${searchHint}`,
@@ -225,7 +230,7 @@ function buildProjectMemoriesBlock(
   }
 
   blocks.push('</project_memories>');
-  return blocks.join('\n');
+  return { block: blocks.join('\n'), hiddenCount: overflowCount };
 }
 
 type CompiledAgent = ReturnType<typeof createAgent>;
@@ -299,6 +304,7 @@ function buildAgent(
   const middleware = [
     modelRetryMiddleware({ maxRetries: 3 }),
     stepBudgetNudgeMiddleware(),
+    memorySearchNudgeMiddleware(tools.getWriteNames(host.provider)),
     toolOutputCapMiddleware(),
     dynamicDiffToolsMiddleware(tools.getDiffToolNames(host.provider)),
     dynamicSystemPromptMiddleware<MrReviewToolContext>(
@@ -421,7 +427,7 @@ export const agent = {
     const userMessage = new HumanMessage(humanMessage);
     const updatedMessages = priorTurns.concat(userMessage);
     // Fed to the model via dynamicSystemPromptMiddleware, not spliced into messages — so it never gets baked into checkpointed history.
-    const systemPrompt = buildSystemPrompt(
+    const { systemPrompt, hiddenMemories } = buildSystemPrompt(
       host,
       repoInstructions,
       await memoriesService.listForProject(repoKey),
@@ -448,6 +454,7 @@ export const agent = {
           noToolCallNudged,
           trailingQuestionNudged,
           stepBudget: { nudged: false },
+          memorySearch: { hidden: hiddenMemories > 0, nudged: false },
           host,
           repoKey,
           projectPath,
