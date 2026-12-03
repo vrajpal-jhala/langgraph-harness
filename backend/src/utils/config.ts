@@ -1,4 +1,5 @@
 import { isAbsolute, join, relative, resolve } from 'node:path';
+import { z } from 'zod';
 
 import {
   type LLM,
@@ -12,6 +13,14 @@ import { PROVIDER_ENV_VARS } from './env.js';
 const redisUrl = new URL(process.env.REDIS_URL || 'redis://localhost:6379');
 const gitlabApiUrl = process.env.GITLAB_API_URL || 'https://gitlab.com/api/v4';
 const githubApiUrl = process.env.GITHUB_API_URL || 'https://api.github.com';
+
+// Keyed by repoKey; each token reaches only its own repo's sandboxes, added by the egress proxy so it never enters the sandbox.
+const sandboxCredentials = z
+  .record(
+    z.string(),
+    z.array(z.object({ host: z.string(), env: z.string(), token: z.string() })),
+  )
+  .parse(JSON.parse(process.env.OPENSANDBOX_CREDENTIALS || '{}'));
 
 const isProviderEnabled = (vars: readonly string[]) =>
   vars.every((key) => process.env[key]);
@@ -217,7 +226,16 @@ export const config = {
     timeoutSeconds: workItemResolveRunTimeoutMs / 1000 + 60,
     // prevent timeout on cold-pull an uncached image
     requestTimeoutSeconds: 5 * 60,
-    useServerProxy: process.env.NODE_ENV === 'development',
+    // Required on k3s, where sandbox pods aren't reachable from the backend's Docker network.
+    useServerProxy:
+      process.env.OPENSANDBOX_USE_SERVER_PROXY === 'true' ||
+      process.env.NODE_ENV === 'development',
+    // Empty = no egress policy. Enforced only on the k3s runtime; Docker + Kata silently ignores it.
+    egressAllow: (process.env.OPENSANDBOX_EGRESS_ALLOW || '')
+      .split(',')
+      .map((d) => d.trim())
+      .filter(Boolean),
+    credentials: sandboxCredentials,
   },
   monitoring: {
     url: process.env.MONITORING_URL || 'http://localhost:4100',

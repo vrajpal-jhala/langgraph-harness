@@ -2,6 +2,19 @@
 
 All notable changes to langgraph-harness are documented here.
 
+## [0.14.0] - 2026-12-03
+
+### Features
+
+- **Sandboxes can be limited to an allowlist of domains** — admins can now list the domains a run's sandbox may reach, and everything else is blocked. This only takes effect when OpenSandbox runs on Kubernetes; its Docker runtime can't enforce it, so leave it unset there. ([#109](https://github.com/vrajpal-jhala/langgraph-harness/pull/109))
+- **Runs can use a private registry or API token without ever seeing it** — a token can be configured for one repository and one host, such as a private npm registry. The run's sandbox gets only a placeholder, and the real token is added to its requests to that host on the way out, so the token can't be read or leaked from inside the sandbox. Other repositories' runs can't use it. Like the domain allowlist, this needs OpenSandbox on Kubernetes. ([#109](https://github.com/vrajpal-jhala/langgraph-harness/pull/109))
+
+### Fixes
+
+- **Repositories without a manifest at the root couldn't be worked on** — a repository that keeps its `package.json` files in subfolders, such as a monorepo of packages, failed before the run started. It now gets the default Node.js environment. ([#109](https://github.com/vrajpal-jhala/langgraph-harness/pull/109))
+
+---
+
 ## [0.13.3] - 2026-12-03
 
 ### Fixes

@@ -34,16 +34,20 @@ export async function resolveSandboxConfig(
     }
   }
 
-  throw new Error(
-    `Unsupported project: no recognized manifest (${PROJECT_MARKERS.map(([m]) => m).join(', ')}) at the repo root.`,
-  );
+  // Monorepos keep their manifests in subfolders; the node image also has git and python3.
+  return { image: PROJECT_IMAGES.node };
 }
 
+// The sandbox only ever sees this; the egress proxy swaps in the real token as the request leaves.
+const CREDENTIAL_PLACEHOLDER = 'injected-by-sandbox-proxy';
+
 export async function createSandbox({
+  repoKey,
   image,
   volumes,
   signal,
 }: {
+  repoKey: string;
   image: string;
   volumes: {
     name: string;
@@ -53,7 +57,13 @@ export async function createSandbox({
   }[];
   signal?: AbortSignal;
 }): Promise<Sandbox> {
-  return Sandbox.create({
+  const { egressAllow } = config.openSandbox;
+  const credentials = config.openSandbox.credentials[repoKey] ?? [];
+  const allowedHosts = [
+    ...new Set([...egressAllow, ...credentials.map((c) => c.host)]),
+  ];
+
+  const sandbox = await Sandbox.create({
     connectionConfig: {
       domain: config.openSandbox.url,
       apiKey: config.openSandbox.apiKey,
@@ -69,8 +79,43 @@ export async function createSandbox({
       mountPath: v.mountPath,
       readOnly: v.readOnly ?? false,
     })),
+    env: Object.fromEntries(
+      credentials.map((c) => [c.env, CREDENTIAL_PLACEHOLDER]),
+    ),
+    // credentialProxy is rejected without a networkPolicy, so credentials alone get an allow-all one.
+    ...((egressAllow.length || credentials.length) && {
+      networkPolicy: egressAllow.length
+        ? {
+            defaultAction: 'deny',
+            egress: allowedHosts.map((target) => ({ action: 'allow', target })),
+          }
+        : { defaultAction: 'allow', egress: [] },
+    }),
+    ...(credentials.length && { credentialProxy: { enabled: true } }),
     signal,
   });
+
+  if (credentials.length) {
+    try {
+      await sandbox.credentialVault.create({
+        credentials: credentials.map((c, i) => ({
+          name: `cred-${i}`,
+          source: { value: c.token },
+        })),
+        // bearer replaces any Authorization the client sends, so tools that insist on a token (npm's ENEEDAUTH) can use the placeholder.
+        bindings: credentials.map((c, i) => ({
+          name: `bind-${i}`,
+          match: { hosts: [c.host] },
+          auth: { type: 'bearer', credential: `cred-${i}` },
+        })),
+      });
+    } catch (err) {
+      await sandbox.kill().catch(() => {});
+      throw err;
+    }
+  }
+
+  return sandbox;
 }
 
 // The sandbox always writes as root — skip if the backend is root too (prod), a no-op there.

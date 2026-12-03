@@ -245,6 +245,7 @@ export const workItemResolveWorkflow: Workflow<WorkItemResolveRunInput> = {
         };
         try {
           sandbox = await createSandbox({
+            repoKey: repo,
             image,
             volumes: [
               {
