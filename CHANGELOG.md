@@ -2,6 +2,15 @@
 
 All notable changes to langgraph-harness are documented here.
 
+## [0.13.3] - 2026-12-03
+
+### Fixes
+
+- **The agent could read the harness's git access token and push on its own** — the repository copy shared with a run's sandbox stored the token the harness uses for GitLab or GitHub in its settings, so anything running in the sandbox could read it and push branches directly, outside the harness's own push step. The token is now passed only to the harness's own clone, fetch and push commands and never saved in the repository. Copies made before this release have it removed the next time a run uses them. ([#108](https://github.com/vrajpal-jhala/langgraph-harness/pull/108))
+- **Task runs were told to check issue comments that don't exist** — a one-off task run, with no issue and no merge or pull request yet, was asked to look for new issue comments before finishing. That reminder now only appears when the run has an issue or a merge or pull request to check. ([#108](https://github.com/vrajpal-jhala/langgraph-harness/pull/108))
+
+---
+
 ## [0.13.2] - 2026-12-01
 
 ### Fixes
