@@ -2,6 +2,14 @@
 
 All notable changes to langgraph-harness are documented here.
 
+## [0.13.3] - 2026-12-04
+
+### Fixes
+
+- **GitLab sign-in always went to gitlab.com** — on a self-hosted GitLab, signing in sent you to gitlab.com even with `GITLAB_API_URL` pointing at your own instance, so the OAuth application created there was never found and sign-in couldn't complete. Sign-in now goes to the same instance as everything else. ([#112](https://github.com/vrajpal-jhala/langgraph-harness/pull/112))
+
+---
+
 ## [0.13.2] - 2026-12-01
 
 ### Fixes

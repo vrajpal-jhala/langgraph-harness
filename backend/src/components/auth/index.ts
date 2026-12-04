@@ -148,6 +148,7 @@ export const auth = betterAuth({
       gitlab: {
         clientId: config.gitlab.oauth.clientId,
         clientSecret: config.gitlab.oauth.clientSecret,
+        issuer: config.gitlab.oauth.issuer,
         scope: ['api'],
         disableDefaultScope: true,
         // Keeps the username current after a rename; the cost is that the stored email follows whichever provider signed in last.

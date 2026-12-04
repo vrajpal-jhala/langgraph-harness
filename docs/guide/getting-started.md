@@ -57,7 +57,7 @@ Chat has a tools toggle per provider, and each one appears only when that provid
 | `GITLAB_WEBHOOK_TOKENS`      | The webhook's signing token (starts with `whsec_`); comma-separate several for multiple webhooks |
 | `GITLAB_ADMIN_USERNAMES`     | GitLab `@handle`s that get admin rights — at least your own                                      |
 
-Self-hosted GitLab: also set `GITLAB_API_URL` (defaults to `https://gitlab.com/api/v4`).
+Self-hosted GitLab: also set `GITLAB_API_URL` (defaults to `https://gitlab.com/api/v4`). Sign-in goes to the same instance, so create the OAuth application there.
 
 ## 3b. GitHub setup
 
