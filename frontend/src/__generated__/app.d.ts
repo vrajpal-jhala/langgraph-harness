@@ -173,6 +173,7 @@ declare const auth: import("better-auth").Auth<{
 		gitlab?: {
 			clientId: string;
 			clientSecret: string;
+			issuer: string;
 			scope: string[];
 			disableDefaultScope: true;
 			overrideUserInfoOnSignIn: true;

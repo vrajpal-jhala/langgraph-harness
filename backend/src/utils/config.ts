@@ -107,6 +107,7 @@ export const config = {
     oauth: {
       clientId: process.env.GITLAB_OAUTH_CLIENT_ID || '',
       clientSecret: process.env.GITLAB_OAUTH_CLIENT_SECRET || '',
+      issuer: new URL(gitlabApiUrl).origin,
     },
   },
   github: {
