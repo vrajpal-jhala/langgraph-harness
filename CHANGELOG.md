@@ -2,6 +2,14 @@
 
 All notable changes to langgraph-harness are documented here.
 
+## [0.13.4] - 2026-12-09
+
+### Fixes
+
+- **Database setup failed on a new install** — on an empty database, `npm run migrate` stopped with `relation "account" does not exist`, because it updated the sign-in accounts table before creating it. It now creates the table first. Existing databases aren't affected. ([#114](https://github.com/vrajpal-jhala/langgraph-harness/pull/114))
+
+---
+
 ## [0.13.3] - 2026-12-04
 
 ### Fixes
