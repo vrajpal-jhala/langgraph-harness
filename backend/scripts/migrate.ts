@@ -37,9 +37,6 @@ if (command === 'up') {
     process.exit(1);
   }
 
-  // 1.5 Better-auth issuer column backfill.
-  await runbackfill();
-
   // 2. Unconditional schema sync: always compares current schema to DB
   //    state, so it's safe to run every deploy (no-op when everything
   //    is in sync).
@@ -50,6 +47,9 @@ if (command === 'up') {
     auth.options,
   );
   await runAuthMigrations();
+
+  // Needs the account table, which the auth migrations create on a fresh DB.
+  await runbackfill();
 
   // LangGraph checkpoint tables
   await checkpointer.setup();
