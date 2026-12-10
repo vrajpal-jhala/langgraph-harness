@@ -56,6 +56,10 @@ export function buildChatModel(
       apiKey: apiKey || 'sglang-no-auth-required',
       configuration: {
         baseURL: `${config.generation.provider[modelConfig.provider].url}/v1`,
+        // Splits SGLang's Prometheus metrics by client; see docs/sglang-deployment.md "Load by client".
+        defaultHeaders: {
+          'x-custom-labels': JSON.stringify({ client: 'langgraph-harness' }),
+        },
       },
       // The OpenAI client retries a call it timed out itself (up to 6 times), so a stall gets one retry before the run's own limit ends it.
       timeout: config.generation.modelCallTimeoutMs,
