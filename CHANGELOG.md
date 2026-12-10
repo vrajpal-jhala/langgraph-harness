@@ -2,6 +2,14 @@
 
 All notable changes to langgraph-harness are documented here.
 
+## [0.14.0] - 2026-12-10
+
+### Features
+
+- **Monitoring for a self-hosted SGLang, with load split by client** — the SGLang guide now includes a ready-to-run Prometheus and Grafana setup: a dashboard for request and token load, latency, queueing and cache use, plus GPU dashboards. Requests from langgraph-harness are tagged, so when other services share the same SGLang server, the dashboard shows how much of the load is yours. Grafana is reachable on your local network only. The guide is also updated for SGLang `v1.0.0`. ([#115](https://github.com/vrajpal-jhala/langgraph-harness/pull/115))
+
+---
+
 ## [0.13.4] - 2026-12-09
 
 ### Fixes
