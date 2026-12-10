@@ -1,0 +1,10 @@
+apiVersion: 1
+
+providers:
+  - name: dashboards
+    type: file
+    disableDeletion: true
+    # Dashboards are version-controlled in docs/sglang/grafana/dashboards; edits made in the UI can't be saved.
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards

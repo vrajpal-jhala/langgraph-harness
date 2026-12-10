@@ -1,0 +1,102 @@
+services:
+  sglang:
+    image: lmsysorg/sglang:v1.0.0
+    container_name: sglang
+    volumes:
+      - /opt/sglang/hf-cache:/root/.cache/huggingface
+      - /opt/sglang/sglang-cache:/root/.cache/sglang
+    restart: always
+    ports:
+      - '30000:30000'
+    environment:
+      - SGLANG_MAMBA_CONV_DTYPE=float16
+      - PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+    entrypoint: sglang serve
+    command:
+      --model-path QuantTrio/Qwen3.6-35B-A3B-AWQ
+      --host 0.0.0.0
+      --port 30000
+      --tp-size 2
+      --context-length 262144
+      --allow-auto-truncate
+      --mamba-full-memory-ratio 0.9
+      --mem-fraction-static 0.80
+      --disable-custom-all-reduce
+      --cuda-graph-backend-prefill=disabled
+      --dtype float16
+      --reasoning-parser qwen3
+      --tool-call-parser qwen3_coder
+      --enable-metrics
+      --tokenizer-metrics-allowed-custom-labels client
+      # Add new flags above this line: a comment line ends the multi-line command value.
+      # --log-level debug
+      # --log-requests
+      # --log-requests-level 3
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    ipc: host
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -f http://localhost:30000/health || exit 1']
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 2
+              capabilities: [gpu]
+
+  nvidia-gpu-exporter:
+    image: utkuozdemir/nvidia_gpu_exporter:1.19.0
+    container_name: sglang_gpu_exporter
+    restart: always
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    container_name: sglang_prometheus
+    restart: always
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=2GB
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      # Named volume keeps the image's nobody:nobody ownership; a bind mount under /opt/sglang would break `chown -R sglang`.
+      - prometheus-data:/prometheus
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    container_name: sglang_grafana
+    restart: always
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/etc/grafana/dashboards/sglang.json
+      - GF_ANALYTICS_REPORTING_ENABLED=false
+      - GF_ANALYTICS_CHECK_FOR_UPDATES=false
+      - GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES=false
+      - GF_NEWS_NEWS_FEED_ENABLED=false
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
+      # Named volume for the same reason as prometheus-data: the image runs as UID 472.
+      - grafana-data:/var/lib/grafana
+    ports:
+      # The LAN address only, never 0.0.0.0: Docker's published ports bypass UFW.
+      - '${LAN_IP:?set LAN_IP in .env}:3000:3000'
+    depends_on:
+      - prometheus
+
+volumes:
+  prometheus-data:
+  grafana-data:

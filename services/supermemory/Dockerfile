@@ -1,4 +1,4 @@
-FROM node:26.13.1-slim
+FROM node:26.15.0-slim
 
 # So a failed curl below fails the build instead of installing nothing silently.
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
