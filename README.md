@@ -4,11 +4,11 @@
 
 # langgraph-harness
 
-**Self-hosted AI coding agent platform for GitLab and GitHub, built with LangGraph**
+**Self-hosted AI coding agent for GitLab and GitHub, built with LangGraph**
 
-The stations of a software factory, running in production: reviews merge and pull requests, resolves issues and tasks autonomously, and chats with full project context — remembering what matters so every run builds on the last. An open-source alternative to the code review and coding agents in GitLab Duo and GitHub Copilot, running on your own infrastructure. The [roadmap](#roadmap) covers what's still missing for a full factory.
+The stations of a software factory, running in production: reviews merge and pull requests, resolves issues and tasks, and remembers what matters across runs. An open-source alternative to the coding agents in GitLab Duo and GitHub Copilot. See the [roadmap](#roadmap) for what's still missing.
 
-Battle-tested in production since mid-2026 — **133 releases**, 1k+ reviews, 67% comment acceptance rate (Sept 29 2026, [see snapshot](#screenshots)). [Development history →](CHANGELOG.md) every failure and fix, documented.
+In production since mid-2026: **133 releases**, 2,900+ reviews, 73% comment acceptance. [Development history →](CHANGELOG.md)
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-26%2B-339933?logo=node.js&logoColor=white)](package.json)
