@@ -3,8 +3,8 @@ layout: home
 
 hero:
   name: langgraph-harness
-  text: AI coding agent platform for GitLab and GitHub
-  tagline: Self-hosted, built with LangGraph. Reviews merge and pull requests, resolves issues and tasks autonomously, and chats with full project context — remembering what matters so every run builds on the last.
+  text: AI coding agent for GitLab and GitHub
+  tagline: 'Self-hosted. The stations of a software factory, running in production: reviews merge and pull requests, resolves issues and tasks, and remembers what matters across runs.'
   image:
     src: /logo.svg
     alt: langgraph-harness

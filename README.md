@@ -6,12 +6,12 @@
 
 **Self-hosted AI coding agent platform for GitLab and GitHub, built with LangGraph**
 
-Reviews merge and pull requests, resolves issues and tasks autonomously, and chats with full project context — remembering what matters so every run builds on the last. An open-source alternative to the code review and coding agents in GitLab Duo and GitHub Copilot, running on your own infrastructure.
+The stations of a software factory, running in production: reviews merge and pull requests, resolves issues and tasks autonomously, and chats with full project context — remembering what matters so every run builds on the last. An open-source alternative to the code review and coding agents in GitLab Duo and GitHub Copilot, running on your own infrastructure. The [roadmap](#roadmap) covers what's still missing for a full factory.
 
 Battle-tested in production since mid-2026 — **133 releases**, 1k+ reviews, 67% comment acceptance rate (Sept 29 2026, [see snapshot](#screenshots)). [Development history →](CHANGELOG.md) every failure and fix, documented.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Node](https://img.shields.io/badge/node-22%2B-339933?logo=node.js&logoColor=white)](package.json)
+[![Node](https://img.shields.io/badge/node-26%2B-339933?logo=node.js&logoColor=white)](package.json)
 [![Docs](https://img.shields.io/badge/docs-vrajpal--jhala.github.io-6366f1)](https://vrajpal-jhala.github.io/langgraph-harness/)
 
 [Docs](https://vrajpal-jhala.github.io/langgraph-harness/) · [Getting Started](https://vrajpal-jhala.github.io/langgraph-harness/guide/getting-started) · [Features](https://vrajpal-jhala.github.io/langgraph-harness/features) · [Screenshots](https://vrajpal-jhala.github.io/langgraph-harness/screenshots) · [Screencasts](https://vrajpal-jhala.github.io/langgraph-harness/screencasts)
@@ -56,6 +56,12 @@ More in the [screenshots gallery](https://vrajpal-jhala.github.io/langgraph-harn
 - [ ] Project memory that keeps itself up to date, with visibility into what it learned ([#2](https://github.com/vrajpal-jhala/langgraph-harness/issues/2))
 - [ ] A self-hosted memory engine that links related facts and retrieves them by relevance ([#1](https://github.com/vrajpal-jhala/langgraph-harness/issues/1))
 - [ ] Web search, so agents can look things up instead of only fetching a known page ([#24](https://github.com/vrajpal-jhala/langgraph-harness/issues/24))
+
+Toward a software factory:
+
+- [ ] Evals as a quality gate, so a bad run is caught before a human sees it
+- [ ] A planning step that breaks big tasks into specs before any code is written
+- [ ] Stations that hand work to each other (issue → build → review → fix) without a person moving it along
 
 Everything else is tracked in [open issues](https://github.com/vrajpal-jhala/langgraph-harness/issues).
 
