@@ -120,6 +120,7 @@ flowchart TB
   subgraph FUT["Future agents — consume same foundation"]
     direction TB
     ROUTER["Supervisor / router"]
+    PLAN["Planner<br/>breaks large issues or tasks into specs before build"]
     A1["Issue triage"]
     A2["Docs / ADR"]
     A3["Security scan"]
@@ -178,6 +179,9 @@ flowchart TB
   ROUTER --> A2
   ROUTER --> A3
   ROUTER --> A4
+  ROUTER --> PLAN
+  PLAN -.->|specs| UP2
+  PLAN -.->|specs| UP4
   MEM -.-> ROUTER
   OPS -.-> ROUTER
 
@@ -188,7 +192,7 @@ flowchart TB
 
   class UP,Q,WM,LLM,TOOLS,SUBAGENT,REPLY,UI,PROC,CP,SEM,UP2,Q2,SANDBOX,LLM2,TOOLS2,GUARD2,REPLY2,UP4,Q4,SANDBOX4,LLM4,TOOLS4,GUARD4,REPLY4,UP3,LLM3,TOOLS3,APPROVAL3,REPLY3 built;
   class EPI,GUARD,KG partial;
-  class SUM,TRACE,OBS,EVAL,DIAG,GATE,REL,ROUTER,A1,A2,A3,A4 pipeline;
+  class SUM,TRACE,OBS,EVAL,DIAG,GATE,REL,ROUTER,PLAN,A1,A2,A3,A4 pipeline;
 ```
 
 ## Status breakdown
@@ -244,8 +248,11 @@ flowchart TB
 
 ### ⬜ Pipeline
 
+Together these close the gaps between the existing harnesses and a software factory: stations that hand work to each other, an eval gate before merge, and a planning step before build.
+
 - **Memory:** scaling evolving memories beyond the 2-project chat-only PoC to every project and all four harnesses; a summariser/consolidation loop distilling episodic run history into durable memories; vector-similarity retrieval over the memory store (today's prompt loading plus MR Review's keyword search are the only retrieval modes); genuine multi-hop graph queries, if evolving memories' linking turns out not to be enough for that
 - **LLM Ops:** self-hosted Langfuse tracing, observe, LLM-as-judge evals on a golden MR dataset, diagnose → gate → release loop with prompt/skill/model versioning
+- **Planning:** a spec step that breaks large issues or tasks into verifiable pieces before Build starts
 - **Multi-agent:** supervisor/router + future agents (triage, docs, security, Figma) as consumers of the shared memory + ops foundation
 
 ## Phasing note
