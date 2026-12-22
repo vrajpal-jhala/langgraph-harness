@@ -51,6 +51,7 @@ export const ModelName = {
   Qwen36_27B: 'qwen3.6:27b',
   Qwen35: 'qwen3.5:latest',
   Gemma431B: 'gemma4:31b',
+  Qwen4Awq: 'Mohammed-nabulsi/Qwen4-35B-A3B-AWQ-W4A16',
   Qwen36Awq: 'QuantTrio/Qwen3.6-35B-A3B-AWQ',
   Qwen36_27BAwq: 'cyankiwi/Qwen3.6-27B-AWQ-INT4',
   Qwen38_27BFp8: 'Qwen/Qwen3.8-27B-FP8',

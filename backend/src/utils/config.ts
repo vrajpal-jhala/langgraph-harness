@@ -277,11 +277,19 @@ export const llms: LLM[] = [
   },
   {
     provider: LLMProvider.Sglang,
+    name: 'Qwen 4 (35B, AWQ)',
+    model: ModelName.Qwen4Awq,
+    contextWindow: 262_144,
+    // Qwen4 uses the Qwen3.5-series BPE vocabulary, so the 3.6 tokenizer counts it exactly.
+    tokenizerRepo: 'Qwen/Qwen3.6-35B-A3B',
+    isDefault: true,
+  },
+  {
+    provider: LLMProvider.Sglang,
     name: 'Qwen 3.6 (35B, AWQ)',
     model: ModelName.Qwen36Awq,
     contextWindow: 262_144,
     tokenizerRepo: 'Qwen/Qwen3.6-35B-A3B',
-    isDefault: true,
   },
   {
     provider: LLMProvider.Sglang,
