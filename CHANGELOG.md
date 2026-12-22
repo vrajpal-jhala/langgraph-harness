@@ -2,6 +2,14 @@
 
 All notable changes to langgraph-harness are documented here.
 
+## [0.15.0] - 2026-12-22
+
+### Features
+
+- **Qwen 4 (35B) is the new default self-hosted model** — reviews on SGLang now default to an AWQ quant of Qwen 4 (35B), with the same 262k-token context window. Qwen 3.6 (35B) stays selectable, and older runs made with it can still be retried. Qwen 4 generates about 20% fewer tokens per second on two RTX 4090s, so expect slightly longer runs. The SGLang guide is updated for `v1.0.1` and Qwen 4: the launch flags it needs, a patch for an SGLang crash on RTX 30/40-series GPUs, and how to upgrade SGLang safely while that patch is in place. ([#118](https://github.com/vrajpal-jhala/langgraph-harness/pull/118))
+
+---
+
 ## [0.14.0] - 2026-12-10
 
 ### Features

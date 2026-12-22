@@ -363,12 +363,12 @@ Personal memories share the same `memories` table and categories as project memo
 
 ## LLM Providers
 
-| Provider       | Models                                                               | Config               |
-| -------------- | -------------------------------------------------------------------- | -------------------- |
-| OpenRouter     | Gemini 2.5 Flash Lite, GPT 5 Mini, Claude Haiku 4.5, Claude Sonnet 5 | `OPENROUTER_API_KEY` |
-| sglang (local) | Qwen 3.6 35B AWQ (default), Qwen 3.8 27B FP8, Qwen 3.6 27B AWQ       | `SGLANG_BASE_URL`    |
-| Ollama (local) | Qwen 3.6 35B, Qwen 3.6 27B, Qwen 3.5 9B, Gemma 4 31B                 | `OLLAMA_BASE_URL`    |
-| Gemini         | Gemini Flash, Gemini Flash Lite (both free-tier)                     | `GEMINI_API_KEY`     |
-| Groq           | GPT-OSS 120B (free-tier)                                             | `GROQ_API_KEY`       |
+| Provider       | Models                                                                         | Config               |
+| -------------- | ------------------------------------------------------------------------------ | -------------------- |
+| OpenRouter     | Gemini 2.5 Flash Lite, GPT 5 Mini, Claude Haiku 4.5, Claude Sonnet 5           | `OPENROUTER_API_KEY` |
+| sglang (local) | Qwen 4 35B AWQ (default), Qwen 3.6 35B AWQ, Qwen 3.8 27B FP8, Qwen 3.6 27B AWQ | `SGLANG_BASE_URL`    |
+| Ollama (local) | Qwen 3.6 35B, Qwen 3.6 27B, Qwen 3.5 9B, Gemma 4 31B                           | `OLLAMA_BASE_URL`    |
+| Gemini         | Gemini Flash, Gemini Flash Lite (both free-tier)                               | `GEMINI_API_KEY`     |
+| Groq           | GPT-OSS 120B (free-tier)                                                       | `GROQ_API_KEY`       |
 
 The self-hosted backends (sglang, Ollama) cap concurrent in-flight calls (`provider.concurrency` in `config.ts`) since, unlike OpenRouter, they run on fixed local hardware — a call that arrives once the cap is hit queues behind a `p-limit` limiter instead of being sent immediately. Queued calls emit `llm_backend_wait_start`/`end` (see [Agent](#agent) above), and average wait time is tracked per-day in the analytics trend endpoint.

@@ -127,7 +127,9 @@ creates and runs `uname -r` doesn't prove outbound traffic works.
 `compose.yaml`, restart, and validate. On top of that: `docker pull` the new tag
 first (the old one keeps serving), copy `compose.yaml` to a `.bak` before editing,
 and restart when no run is active — the first start takes minutes and kills
-in-flight reviews. Check `/health` and the startup `server_args` dump against our
+in-flight reviews. While `compose.yaml` mounts the PR #58729 patch, follow the
+doc's "Upgrading SGLang" section: the mounts come out on every image bump, and
+the PR must be in the new tag first. Check `/health` and the startup `server_args` dump against our
 flags, then run `test_tool_calling.sh` and the benchmark at the concurrency the
 deployment normally serves. Run the benchmark **twice** — the first run after a
 cold start is warm-up — and compare steady-state throughput to what

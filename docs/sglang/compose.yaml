@@ -1,31 +1,34 @@
 services:
   sglang:
-    image: lmsysorg/sglang:v1.0.0
+    image: lmsysorg/sglang:v1.0.1
     container_name: sglang
     volumes:
       - /opt/sglang/hf-cache:/root/.cache/huggingface
+      - /opt/sglang/patches/pr58729/python/sglang/kernels/ops/attention/flash_attn/cute/flash_fwd.py:/sgl-workspace/sglang/python/sglang/kernels/ops/attention/flash_attn/cute/flash_fwd.py:ro
+      - /opt/sglang/patches/pr58729/python/sglang/kernels/ops/attention/flash_attn/cute/interface.py:/sgl-workspace/sglang/python/sglang/kernels/ops/attention/flash_attn/cute/interface.py:ro
       - /opt/sglang/sglang-cache:/root/.cache/sglang
     restart: always
     ports:
       - '30000:30000'
     environment:
-      - SGLANG_MAMBA_CONV_DTYPE=float16
       - PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
     entrypoint: sglang serve
     command:
-      --model-path QuantTrio/Qwen3.6-35B-A3B-AWQ
+      --model-path Mohammed-nabulsi/Qwen4-35B-A3B-AWQ-W4A16
+      --revision 6de3cae853d92f797f5b4f779748d2db3f0eed14
+      --trust-remote-code
       --host 0.0.0.0
       --port 30000
       --tp-size 2
       --context-length 262144
       --allow-auto-truncate
+      --ple-offload-embedding
       --mamba-full-memory-ratio 0.9
       --mem-fraction-static 0.80
       --disable-custom-all-reduce
       --cuda-graph-backend-prefill=disabled
-      --dtype float16
-      --reasoning-parser qwen3
-      --tool-call-parser qwen3_coder
+      --reasoning-parser qwen4
+      --tool-call-parser qwen4
       --enable-metrics
       --tokenizer-metrics-allowed-custom-labels client
       # Add new flags above this line: a comment line ends the multi-line command value.

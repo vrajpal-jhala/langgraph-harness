@@ -1,0 +1,214 @@
+diff --git a/python/sglang/kernels/ops/attention/flash_attn/cute/flash_fwd.py b/python/sglang/kernels/ops/attention/flash_attn/cute/flash_fwd.py
+index 3b608f44dab0..baf97ca2b533 100644
+--- a/python/sglang/kernels/ops/attention/flash_attn/cute/flash_fwd.py
++++ b/python/sglang/kernels/ops/attention/flash_attn/cute/flash_fwd.py
+@@ -31,7 +31,10 @@
+ )
+ from sglang.kernels.ops.attention.flash_attn.cute.mask import AttentionMask
+ from sglang.kernels.ops.attention.flash_attn.cute.named_barrier import NamedBarrierFwd
+-from sglang.kernels.ops.attention.flash_attn.cute.pack_gqa import PackGQA
++from sglang.kernels.ops.attention.flash_attn.cute.pack_gqa import (
++    PackGQA,
++    pack_gqa_layout,
++)
+ from sglang.kernels.ops.attention.flash_attn.cute.seqlen_info import SeqlenInfoQK
+ from sglang.kernels.ops.attention.flash_attn.cute.softmax import (
+     Softmax,
+@@ -907,6 +910,15 @@ def __call__(
+             mLSE = cute.make_tensor(
+                 mLSE.iterator, cute.select(mLSE.layout, mode=LSE_layout_transpose)
+             )
++        # Fold query groups into the row mode before scheduling and addressing Q/O.
++        if const_expr(self.pack_gqa):
++            nheads_kv = mK.shape[2]
++            mQ = pack_gqa_layout(mQ, self.qhead_per_kvhead, nheads_kv, head_idx=2)
++            mO = pack_gqa_layout(mO, self.qhead_per_kvhead, nheads_kv, head_idx=2)
++            if const_expr(mLSE is not None):
++                mLSE = pack_gqa_layout(
++                    mLSE, self.qhead_per_kvhead, nheads_kv, head_idx=1
++                )
+         # TileScheduler for varlen, simple grid for non-varlen
+         if const_expr(mCuSeqlensQ is not None or mSeqUsedQ is not None):
+             TileScheduler = SingleTileVarlenScheduler
+@@ -918,7 +930,7 @@ def __call__(
+             else mQ.shape[3]
+         )
+         tile_sched_args = TileSchedulerArguments(
+-            num_block=cute.ceil_div(mQ.shape[0], self.tile_m),
++            num_block=cute.ceil_div(cute.size(mQ.shape[0]), self.tile_m),
+             num_head=cute.size(mQ.shape[2]),
+             num_batch=num_batch,
+             num_splits=1,
+@@ -1037,7 +1049,9 @@ def kernel(
+         )
+         seqlen = SeqlenInfoQK.create(
+             batch_idx=batch_size,
+-            seqlen_q_static=mQ.shape[0],
++            seqlen_q_static=(
++                mQ.shape[0] if const_expr(not self.pack_gqa) else mQ.shape[0][1]
++            ),
+             seqlen_k_static=mK.shape[0],
+             mCuSeqlensQ=mCuSeqlensQ,
+             mCuSeqlensK=mCuSeqlensK,
+@@ -1057,11 +1071,10 @@ def kernel(
+         blkQ_shape = (self.tile_m, self.tile_hdim)
+         blkK_shape = (self.tile_n, self.tile_hdim)
+         blkV_shape = (self.tile_n, self.tile_hdimv)
+-        num_head_kv = num_head // self.qhead_per_kvhead
+-        if const_expr(not seqlen.has_cu_seqlens_q):
+-            mQ_cur = mQ[None, None, num_head, batch_size]
+-        else:
+-            mQ_cur = cute.domain_offset((seqlen.offset_q, 0), mQ[None, None, num_head])
++        num_head_kv = (
++            num_head if const_expr(self.pack_gqa) else num_head // self.qhead_per_kvhead
++        )
++        mQ_cur = seqlen.offset_batch_Q(mQ, batch_size, dim=3)[None, None, num_head]
+         if const_expr(not seqlen.has_cu_seqlens_k):
+             mK_cur = mK[None, None, num_head_kv, batch_size]
+             mV_cur = mV[None, None, num_head_kv, batch_size]
+@@ -1072,7 +1085,6 @@ def kernel(
+             mV_cur = cute.domain_offset(
+                 (seqlen.offset_k, 0), mV[None, None, num_head_kv]
+             )
+-        gQ = cute.local_tile(mQ_cur, blkQ_shape, (m_block, 0))
+         gK = cute.local_tile(mK_cur, blkK_shape, (None, 0))
+         gV = cute.local_tile(mV_cur, blkV_shape, (None, 0))
+ 
+@@ -1225,15 +1237,23 @@ def kernel(
+         # Prologue
+         # ///////////////////////////////////////////////////////////////////////////////
+         # Start async loads of the last mn-tile, where we take care of the mn residue
+-        gmem_thr_copy_Q = gmem_tiled_copy_Q.get_slice(tidx)
+-        self.load_Q(
+-            gmem_thr_copy_Q,
+-            gQ,
+-            sQ,
+-            m_block,
+-            seqlen=seqlen.seqlen_q,
+-            headdim=mQ.shape[1],
+-        )
++        if const_expr(self.pack_gqa):
++            pack_gqa = PackGQA(
++                self.tile_m, self.tile_hdim, self.check_hdim_oob, self.qhead_per_kvhead
++            )
++            pack_gqa.load_Q(
++                mQ_cur, sQ, gmem_tiled_copy_Q, tidx, m_block, seqlen.seqlen_q
++            )
++        else:
++            gQ = cute.local_tile(mQ_cur, blkQ_shape, (m_block, 0))
++            self.load_Q(
++                gmem_tiled_copy_Q.get_slice(tidx),
++                gQ,
++                sQ,
++                m_block,
++                seqlen=seqlen.seqlen_q,
++                headdim=mQ.shape[1],
++            )
+         cute.arch.cp_async_commit_group()
+ 
+         def preprocess_Q():
+diff --git a/python/sglang/kernels/ops/attention/flash_attn/cute/interface.py b/python/sglang/kernels/ops/attention/flash_attn/cute/interface.py
+index 2974ff08276b..ef3b196c6975 100644
+--- a/python/sglang/kernels/ops/attention/flash_attn/cute/interface.py
++++ b/python/sglang/kernels/ops/attention/flash_attn/cute/interface.py
+@@ -847,7 +847,13 @@ def _flash_attn_fwd(
+         num_threads = arch_forward_config.num_threads
+     elif tile_mn is None:
+         if arch // 10 == 8:
+-            fwd_cfg = FwdConfig(128, 64, True, True)  # SM80, should tune
++            # SM86/89 have 99 KiB opt-in shared memory per block. The SM80
++            # one-stage kernel holds Q, K and V concurrently, padded to 16.
++            d_qk = _round_up_to_tile(head_dim, 16)
++            d_v = _round_up_to_tile(head_dim_v, 16)
++            smem_bytes = 2 * (128 * d_qk + 64 * (d_qk + d_v))
++            tile_m = 64 if arch in (86, 89) and smem_bytes > 99 * 1024 else 128
++            fwd_cfg = FwdConfig(tile_m, 64, True, True)
+         elif arch // 10 == 9:
+             sparse_q = get_sparse_q_block_size(block_sparse_tensors, seqlen_q)
+             sparse_block_size_kv = (
+diff --git a/test/registered/kernels/ops/attention/test_flash_attn_sm8x_pack_gqa.py b/test/registered/kernels/ops/attention/test_flash_attn_sm8x_pack_gqa.py
+new file mode 100644
+index 000000000000..32fbb4fe4387
+--- /dev/null
++++ b/test/registered/kernels/ops/attention/test_flash_attn_sm8x_pack_gqa.py
+@@ -0,0 +1,80 @@
++import itertools
++import math
++import unittest
++
++import torch
++
++from sglang.test.ci.ci_register import register_cuda_ci
++from sglang.test.test_utils import CustomTestCase
++
++register_cuda_ci(est_time=15, stage="base-b", runner_config="1-gpu-small")
++
++
++def _cu_seqlens(lengths):
++    return torch.tensor(
++        [0, *itertools.accumulate(lengths)], device="cuda", dtype=torch.int32
++    )
++
++
++@unittest.skipUnless(
++    torch.cuda.is_available() and torch.cuda.get_device_capability()[0] == 8,
++    "Requires the SM8x CuTe forward kernel",
++)
++class TestFlashAttnSm8xPackGQA(CustomTestCase):
++    def test_pack_gqa(self):
++        # Exercise automatic packing during decode and isolate the SM86/89
++        # shared memory limit with the same head dimension without packing.
++        self._check([1, 1], [37, 137], 256, 8, pack_gqa=None)
++        self._check([1, 1], [37, 137], 256, 8, pack_gqa=False)
++        # Cross a packed row tile boundary with nonzero sequence offsets.
++        self._check([3, 33], [43, 69], 128, 4)
++        self._check([17, 17], [128, 128], 256, 8, fixed=True)
++
++    def _check(self, q_lens, k_lens, dim, group, pack_gqa=True, fixed=False):
++        from sglang.kernels.ops.attention.flash_attn.cute import interface as fa
++
++        torch.manual_seed(42)
++        q = torch.randn(
++            sum(q_lens), 2 * group, dim, device="cuda", dtype=torch.bfloat16
++        )
++        k = torch.randn(sum(k_lens), 2, dim, device="cuda", dtype=q.dtype)
++        v = torch.randn_like(k)
++        kwargs = dict(causal=True, pack_gqa=pack_gqa, return_lse=True)
++        if fixed:
++            out, lse = fa.flash_attn_func(
++                *(x.unflatten(0, (len(q_lens), -1)) for x in (q, k, v)), **kwargs
++            )
++        else:
++            out, lse = fa.flash_attn_varlen_func(
++                q,
++                k,
++                v,
++                cu_seqlens_q=_cu_seqlens(q_lens),
++                cu_seqlens_k=_cu_seqlens(k_lens),
++                max_seqlen_q=max(q_lens),
++                max_seqlen_k=max(k_lens),
++                **kwargs,
++            )
++
++        outputs, lses = [], []
++        for qi, ki, vi in zip(q.split(q_lens), k.split(k_lens), v.split(k_lens)):
++            m, n = len(qi), len(ki)
++            ki, vi = [
++                x.float().repeat_interleave(group, dim=1).transpose(0, 1)
++                for x in (ki, vi)
++            ]
++            scores = qi.float().transpose(0, 1) @ ki.transpose(1, 2) / math.sqrt(dim)
++            mask = torch.ones((m, n), device=q.device, dtype=torch.bool).triu(n - m + 1)
++            scores.masked_fill_(mask, -torch.inf)
++            outputs.append((scores.softmax(-1) @ vi).transpose(0, 1))
++            lses.append(scores.logsumexp(dim=-1))
++
++        expected_lse = torch.stack(lses) if fixed else torch.cat(lses, dim=1)
++        torch.testing.assert_close(
++            out.reshape_as(q).float(), torch.cat(outputs), atol=0.015, rtol=0.02
++        )
++        torch.testing.assert_close(lse, expected_lse, atol=0.001, rtol=0.001)
++
++
++if __name__ == "__main__":
++    unittest.main()
